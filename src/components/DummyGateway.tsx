@@ -1,0 +1,77 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { CreditCard, Landmark, Smartphone, Banknote, ShieldCheck, FlaskConical } from "lucide-react";
+import { completePayment } from "@/actions/orders";
+import { cn } from "@/lib/utils";
+
+const METHODS = [
+  { id: "UPI", label: "UPI", hint: "GPay, PhonePe, Paytm", icon: Smartphone },
+  { id: "CARD", label: "Credit / Debit card", hint: "Visa, Mastercard, RuPay", icon: CreditCard },
+  { id: "NETBANKING", label: "Net banking", hint: "All major banks", icon: Landmark },
+  { id: "COD", label: "Cash on delivery", hint: "Pay when it arrives", icon: Banknote },
+] as const;
+
+/** Simulated hosted-checkout page. Replace with Razorpay/Stripe checkout later (see src/lib/payments.ts). */
+export function DummyGateway({ orderId, orderNumber, amount, failed }: { orderId: string; orderNumber: string; amount: string; failed: boolean }) {
+  const [method, setMethod] = useState<(typeof METHODS)[number]["id"]>("UPI");
+  const [error, setError] = useState(failed ? "Your last payment attempt failed. Please try again." : "");
+  const [pending, start] = useTransition();
+  const router = useRouter();
+
+  const pay = (outcome: "success" | "failure") =>
+    start(async () => {
+      setError("");
+      const res = await completePayment(orderId, method, outcome);
+      if (res.ok) router.replace(`/orders/${orderId}?placed=1`);
+      else setError(res.error ?? "Payment failed");
+    });
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-6 md:py-12">
+      <div className="rounded-xl border border-dashed border-accent bg-accent/10 px-4 py-2.5 text-xs flex items-center gap-2">
+        <FlaskConical className="size-4 shrink-0" />
+        Test payment gateway — no real money is charged.
+      </div>
+      <div className="card mt-4 overflow-hidden">
+        <div className="bg-ink text-cream px-5 py-4">
+          <p className="text-xs text-cream/70">Paying The Bag Studio · Order {orderNumber}</p>
+          <p className="text-3xl font-semibold mt-1">{amount}</p>
+        </div>
+        <div className="p-5 space-y-2">
+          <p className="text-sm font-semibold mb-2">Choose a payment method</p>
+          {METHODS.map((m) => (
+            <label
+              key={m.id}
+              className={cn(
+                "flex items-center gap-3 rounded-xl border p-3.5 cursor-pointer transition",
+                method === m.id ? "border-ink ring-1 ring-ink bg-sand/40" : "border-line",
+              )}
+            >
+              <input type="radio" name="method" className="sr-only" checked={method === m.id} onChange={() => setMethod(m.id)} />
+              <m.icon className="size-5 text-brand" />
+              <span className="flex-1">
+                <span className="block text-sm font-medium">{m.label}</span>
+                <span className="block text-xs text-muted">{m.hint}</span>
+              </span>
+              <span className={cn("size-4 rounded-full border-2", method === m.id ? "border-ink border-[5px]" : "border-line")} />
+            </label>
+          ))}
+          {error && <p className="text-sm text-red-700 pt-2">{error}</p>}
+          <button onClick={() => pay("success")} disabled={pending} className="btn-accent w-full h-12 mt-3">
+            {pending ? "Processing…" : method === "COD" ? "Place order (Cash on delivery)" : `Pay ${amount}`}
+          </button>
+          {method !== "COD" && (
+            <button onClick={() => pay("failure")} disabled={pending} className="w-full text-xs text-muted underline pt-1">
+              Simulate a failed payment
+            </button>
+          )}
+          <p className="flex items-center justify-center gap-1.5 text-xs text-muted pt-2">
+            <ShieldCheck className="size-3.5" /> Secured checkout
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

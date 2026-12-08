@@ -1,103 +1,142 @@
-import Image from "next/image";
+import Link from "next/link";
+import { ArrowRight, Truck, RotateCcw, ShieldCheck } from "lucide-react";
+import { db } from "@/lib/db";
+import { getCategories } from "@/lib/catalog";
+import { ProductCard } from "@/components/ProductCard";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const [categories, featured, newest, photos] = await Promise.all([
+    getCategories(),
+    db.product.findMany({
+      where: { active: true, featured: true },
+      include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } },
+      take: 8,
+    }),
+    db.product.findMany({
+      where: { active: true },
+      include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+    }),
+    db.reviewPhoto.findMany({
+      where: { review: { hidden: false } },
+      include: { review: { include: { product: true, user: true } } },
+      orderBy: { review: { createdAt: "desc" } },
+      take: 8,
+    }),
+  ]);
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+    <div>
+      {/* Hero */}
+      <section className="mx-auto max-w-7xl px-4 pt-4 md:pt-8">
+        <div className="relative overflow-hidden rounded-3xl bg-brand text-cream px-6 py-10 md:px-14 md:py-20">
+          <div className="relative z-10 max-w-xl">
+            <p className="text-xs uppercase tracking-[.2em] text-accent font-semibold">New season · Everyday carry</p>
+            <h1 className="font-display text-4xl md:text-6xl font-semibold leading-[1.05] mt-3">
+              Carry less.
+              <br />
+              Carry better.
+            </h1>
+            <p className="mt-4 text-cream/80 md:text-lg">
+              Backpacks, totes and bottles made for the way you actually move.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link href="/products?category=bags" className="btn-accent h-12 px-6">
+                Shop bags <ArrowRight className="size-4" />
+              </Link>
+              <Link href="/products?category=bottles" className="btn h-12 px-6 border border-cream/30 hover:bg-cream/10">
+                Shop bottles
+              </Link>
+            </div>
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/placeholder/backpack/f2a93b"
+            alt=""
+            className="absolute -right-12 -top-6 w-40 opacity-25 md:opacity-90 md:top-auto md:w-[26rem] md:right-10 md:-bottom-10 rounded-3xl rotate-6"
+          />
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+      </section>
+
+      {/* Trust strip */}
+      <section className="mx-auto max-w-7xl px-4 mt-4">
+        <div className="grid grid-cols-3 gap-2 text-[11px] md:text-sm text-muted">
+          {[
+            { icon: Truck, t: "Free shipping over ₹999" },
+            { icon: RotateCcw, t: "7-day easy returns" },
+            { icon: ShieldCheck, t: "Secure checkout" },
+          ].map(({ icon: Icon, t }) => (
+            <div key={t} className="card flex flex-col md:flex-row items-center justify-center gap-1.5 md:gap-2 p-3 text-center">
+              <Icon className="size-4 text-brand shrink-0" /> {t}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Categories */}
+      <section className="mx-auto max-w-7xl px-4 mt-10">
+        <h2 className="font-display text-2xl font-semibold">Shop by category</h2>
+        <div className="mt-4 flex md:grid md:grid-cols-6 gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 snap-x">
+          {categories
+            .flatMap((c) => c.children)
+            .map((c) => (
+              <Link key={c.id} href={`/products?category=${c.slug}`} className="snap-start shrink-0 w-28 md:w-auto group">
+                <div className="aspect-square rounded-2xl bg-sand overflow-hidden">
+                  {c.image && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={c.image} alt="" className="size-full object-cover group-hover:scale-105 transition" />
+                  )}
+                </div>
+                <p className="mt-2 text-sm font-medium text-center">{c.name}</p>
+              </Link>
+            ))}
+        </div>
+      </section>
+
+      <ProductRail title="Bestsellers" href="/products?sort=rating" products={featured} />
+      <ProductRail title="New arrivals" href="/products?sort=newest" products={newest} />
+
+      {photos.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 mt-12">
+          <div className="flex items-end justify-between">
+            <div>
+              <h2 className="font-display text-2xl font-semibold">From our community</h2>
+              <p className="text-sm text-muted">Real photos from real customers.</p>
+            </div>
+            <Link href="/community" className="text-sm font-medium text-brand">See all</Link>
+          </div>
+          <div className="mt-4 grid grid-cols-4 md:grid-cols-8 gap-2">
+            {photos.map((p) => (
+              <Link key={p.id} href={`/products/${p.review.product.slug}`} className="aspect-square rounded-xl overflow-hidden bg-sand">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.url} alt={`Photo by ${p.review.user.name ?? "a customer"}`} className="size-full object-cover" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
+  );
+}
+
+function ProductRail({ title, href, products }: { title: string; href: string; products: Parameters<typeof ProductCard>[0]["product"][] }) {
+  if (!products.length) return null;
+  return (
+    <section className="mx-auto max-w-7xl px-4 mt-12">
+      <div className="flex items-end justify-between">
+        <h2 className="font-display text-2xl font-semibold">{title}</h2>
+        <Link href={href} className="text-sm font-medium text-brand">View all</Link>
+      </div>
+      <div className="mt-4 flex md:grid md:grid-cols-4 gap-4 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 snap-x">
+        {products.map((p) => (
+          <div key={p.id} className="snap-start shrink-0 w-[44%] sm:w-[30%] md:w-auto">
+            <ProductCard product={p} />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

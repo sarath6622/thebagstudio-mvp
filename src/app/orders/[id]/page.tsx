@@ -1,0 +1,116 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CheckCircle2, Star } from "lucide-react";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { formatINR } from "@/lib/money";
+import { StatusBadge } from "@/components/StatusBadge";
+import { cancelOrder } from "@/actions/orders";
+
+export const metadata = { title: "Order details" };
+
+const STEPS = ["PAID", "SHIPPED", "DELIVERED"];
+
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ placed?: string }> }) {
+  const { id } = await params;
+  const { placed } = await searchParams;
+  const user = await requireUser(`/orders/${id}`);
+  const order = await db.order.findFirst({
+    where: { id, userId: user.id },
+    include: { items: { include: { product: true } } },
+  });
+  if (!order) notFound();
+  const stepIndex = STEPS.indexOf(order.status);
+  const unpaid = ["PENDING_PAYMENT", "PAYMENT_FAILED"].includes(order.status);
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-6 md:py-10 space-y-4">
+      {placed && order.status === "PAID" && (
+        <div className="card p-5 flex gap-3 items-start border-success/40 bg-success/5">
+          <CheckCircle2 className="size-6 text-success shrink-0" />
+          <div>
+            <p className="font-semibold">Order placed, thank you!</p>
+            <p className="text-sm text-muted">We&apos;ll text you on {order.shipPhone} when it ships.</p>
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold">Order {order.number}</h1>
+          <p className="text-sm text-muted">
+            Placed {order.createdAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+          </p>
+        </div>
+        <StatusBadge status={order.status} />
+      </div>
+
+      {stepIndex >= 0 && (
+        <ol className="card p-5 grid grid-cols-3 text-xs text-center">
+          {["Confirmed", "Shipped", "Delivered"].map((label, i) => (
+            <li key={label} className="relative">
+              <span className={`mx-auto block size-3.5 rounded-full ${i <= stepIndex ? "bg-success" : "bg-line"}`} />
+              {i < 2 && <span className={`absolute top-1.5 left-1/2 w-full h-0.5 ${i < stepIndex ? "bg-success" : "bg-line"}`} />}
+              <span className={`block mt-2 ${i <= stepIndex ? "font-semibold" : "text-muted"}`}>{label}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {unpaid && (
+        <div className="card p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
+          <p className="text-sm">{order.status === "PAYMENT_FAILED" ? "Payment failed for this order." : "This order is awaiting payment."}</p>
+          <div className="flex gap-2">
+            <form action={cancelOrder.bind(null, order.id)}>
+              <button className="btn-outline h-10">Cancel</button>
+            </form>
+            <Link href={`/pay/${order.id}`} className="btn-accent h-10">Complete payment</Link>
+          </div>
+        </div>
+      )}
+
+      <ul className="card divide-y divide-line">
+        {order.items.map((i) => (
+          <li key={i.id} className="flex gap-3 p-4">
+            <div className="size-16 shrink-0 rounded-xl overflow-hidden bg-sand">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {i.image && <img src={i.image} alt="" className="size-full object-cover" />}
+            </div>
+            <div className="flex-1 min-w-0">
+              <Link href={`/products/${i.product.slug}`} className="text-sm font-medium line-clamp-2 hover:text-brand">{i.name}</Link>
+              <p className="text-xs text-muted mt-0.5">Qty {i.quantity} · {formatINR(i.price)}</p>
+              {["PAID", "SHIPPED", "DELIVERED"].includes(order.status) && (
+                <Link href={`/products/${i.product.slug}#reviews`} className="inline-flex items-center gap-1 text-xs text-brand font-medium mt-1.5">
+                  <Star className="size-3.5" /> Write a review
+                </Link>
+              )}
+            </div>
+            <span className="text-sm font-semibold">{formatINR(i.price * i.quantity)}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="grid sm:grid-cols-2 gap-4">
+        <div className="card p-4 text-sm">
+          <h2 className="font-semibold mb-2">Shipping to</h2>
+          <p>{order.shipName}</p>
+          <p className="text-muted">
+            {order.shipLine1}
+            {order.shipLine2 ? `, ${order.shipLine2}` : ""}
+            <br />
+            {order.shipCity}, {order.shipState} {order.shipPincode}
+            <br />
+            {order.shipPhone}
+          </p>
+        </div>
+        <div className="card p-4 text-sm space-y-1.5">
+          <h2 className="font-semibold mb-2">Payment</h2>
+          <div className="flex justify-between"><span>Subtotal</span><span>{formatINR(order.subtotal)}</span></div>
+          <div className="flex justify-between"><span>Delivery</span><span>{order.shipping ? formatINR(order.shipping) : "FREE"}</span></div>
+          <div className="flex justify-between font-semibold"><span>Total</span><span>{formatINR(order.total)}</span></div>
+          {order.paymentMethod && <p className="text-xs text-muted pt-1">Method: {order.paymentMethod}{order.paymentRef && order.paymentRef !== "COD" ? ` · Ref ${order.paymentRef}` : ""}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}

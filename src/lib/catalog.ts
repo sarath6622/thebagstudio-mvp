@@ -1,0 +1,156 @@
+import "server-only";
+import type { Prisma } from "@prisma/client";
+import { db } from "./db";
+
+export type SearchParams = Record<string, string | string[] | undefined>;
+
+export const SORTS = {
+  relevance: "Featured",
+  "price-asc": "Price: Low to High",
+  "price-desc": "Price: High to Low",
+  rating: "Avg. Customer Review",
+  newest: "Newest Arrivals",
+} as const;
+export type SortKey = keyof typeof SORTS;
+
+const PAGE_SIZE = 24;
+
+const list = (v: string | string[] | undefined) =>
+  (Array.isArray(v) ? v : v ? v.split(",") : []).map((s) => s.trim()).filter(Boolean);
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+const num = (v: string | string[] | undefined) => {
+  const n = Number(one(v));
+  return Number.isFinite(n) && one(v) !== "" ? n : undefined;
+};
+
+export function parseFilters(sp: SearchParams) {
+  const sort = one(sp.sort) as SortKey;
+  return {
+    q: one(sp.q).trim(),
+    category: one(sp.category),
+    minPrice: num(sp.minPrice), // rupees
+    maxPrice: num(sp.maxPrice),
+    rating: num(sp.rating),
+    colors: list(sp.color),
+    materials: list(sp.material),
+    capacities: list(sp.capacity),
+    brands: list(sp.brand),
+    inStock: one(sp.inStock) === "1",
+    sort: (sort in SORTS ? sort : "relevance") as SortKey,
+    page: Math.max(1, num(sp.page) ?? 1),
+  };
+}
+export type Filters = ReturnType<typeof parseFilters>;
+
+async function categoryIds(slug: string) {
+  if (!slug) return undefined;
+  const cat = await db.category.findUnique({ where: { slug }, include: { children: true } });
+  if (!cat) return [];
+  return [cat.id, ...cat.children.map((c) => c.id)];
+}
+
+/** Base scope = search + category; facets are computed from this so options don't vanish as you filter. */
+function baseWhere(f: Filters, catIds?: string[]): Prisma.ProductWhereInput {
+  const where: Prisma.ProductWhereInput = { active: true };
+  if (catIds) where.categoryId = { in: catIds };
+  if (f.q) {
+    const terms = f.q.split(/\s+/).slice(0, 5);
+    where.AND = terms.map((t) => ({
+      OR: [
+        { name: { contains: t } },
+        { description: { contains: t } },
+        { brand: { contains: t } },
+        { color: { contains: t } },
+        { material: { contains: t } },
+        { category: { name: { contains: t } } },
+      ],
+    }));
+  }
+  return where;
+}
+
+export async function searchProducts(sp: SearchParams) {
+  const f = parseFilters(sp);
+  const catIds = await categoryIds(f.category);
+  const base = baseWhere(f, catIds);
+
+  const where: Prisma.ProductWhereInput = { ...base };
+  const price: Prisma.IntFilter = {};
+  if (f.minPrice !== undefined) price.gte = Math.round(f.minPrice * 100);
+  if (f.maxPrice !== undefined) price.lte = Math.round(f.maxPrice * 100);
+  if (Object.keys(price).length) where.price = price;
+  if (f.rating) where.ratingAvg = { gte: f.rating };
+  if (f.colors.length) where.color = { in: f.colors };
+  if (f.materials.length) where.material = { in: f.materials };
+  if (f.capacities.length) where.capacity = { in: f.capacities };
+  if (f.brands.length) where.brand = { in: f.brands };
+  if (f.inStock) where.stock = { gt: 0 };
+
+  const orderBy: Prisma.ProductOrderByWithRelationInput[] =
+    f.sort === "price-asc"
+      ? [{ price: "asc" }]
+      : f.sort === "price-desc"
+        ? [{ price: "desc" }]
+        : f.sort === "rating"
+          ? [{ ratingAvg: "desc" }, { ratingCount: "desc" }]
+          : f.sort === "newest"
+            ? [{ createdAt: "desc" }]
+            : [{ featured: "desc" }, { ratingCount: "desc" }, { createdAt: "desc" }];
+
+  const [total, products, facets] = await Promise.all([
+    db.product.count({ where }),
+    db.product.findMany({
+      where,
+      orderBy,
+      skip: (f.page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      include: { images: { orderBy: { sortOrder: "asc" }, take: 1 }, category: true },
+    }),
+    getFacets(base),
+  ]);
+
+  return { filters: f, total, products, facets, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
+async function getFacets(base: Prisma.ProductWhereInput) {
+  const group = async (field: "color" | "material" | "capacity" | "brand") => {
+    const rows = (await db.product.groupBy({
+      by: [field],
+      where: base,
+      _count: { _all: true },
+    })) as unknown as ({ _count: { _all: number } } & Record<typeof field, string | null>)[];
+    return rows
+      .filter((r) => r[field])
+      .map((r) => ({ value: r[field] as string, count: r._count._all }))
+      .sort((a, b) => a.value.localeCompare(b.value, undefined, { numeric: true }));
+  };
+  const [colors, materials, capacities, brands] = await Promise.all([
+    group("color"),
+    group("material"),
+    group("capacity"),
+    group("brand"),
+  ]);
+  return { colors, materials, capacities, brands };
+}
+export type Facets = Awaited<ReturnType<typeof getFacets>>;
+
+export async function getCategories() {
+  return db.category.findMany({
+    where: { parentId: null },
+    orderBy: { sortOrder: "asc" },
+    include: { children: { orderBy: { sortOrder: "asc" } } },
+  });
+}
+
+/** Recompute cached rating aggregates on a product after a review change. */
+export async function refreshRating(productId: string) {
+  const agg = await db.review.aggregate({
+    where: { productId, hidden: false },
+    _avg: { rating: true },
+    _count: { _all: true },
+  });
+  await db.product.update({
+    where: { id: productId },
+    data: { ratingAvg: Math.round((agg._avg.rating ?? 0) * 10) / 10, ratingCount: agg._count._all },
+  });
+}

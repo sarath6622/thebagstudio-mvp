@@ -1,0 +1,168 @@
+// The Bag Studio — data model.
+// SQLite for the MVP; switch provider to "postgresql" + DATABASE_URL for production.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  phone     String    @unique // E.164, e.g. +919876543210
+  name      String?
+  role      String    @default("CUSTOMER") // CUSTOMER | ADMIN
+  createdAt DateTime  @default(now())
+  reviews   Review[]
+  cart      CartItem[]
+  orders    Order[]
+  addresses Address[]
+}
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String
+  slug        String     @unique
+  description String?
+  image       String?
+  parentId    String?
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryTree")
+  products    Product[]
+  sortOrder   Int        @default(0)
+}
+
+model Product {
+  id          String         @id @default(cuid())
+  name        String
+  slug        String         @unique
+  description String
+  brand       String         @default("The Bag Studio")
+  categoryId  String
+  category    Category       @relation(fields: [categoryId], references: [id])
+  price       Int // in paise (₹1 = 100)
+  mrp         Int // in paise, list price for discount display
+  stock       Int            @default(0)
+  color       String? // filterable
+  material    String? // filterable
+  capacity    String? // e.g. "25L" for bags, "750ml" for bottles
+  featured    Boolean        @default(false)
+  active      Boolean        @default(true)
+  ratingAvg   Float          @default(0)
+  ratingCount Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  images      ProductImage[]
+  reviews     Review[]
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+
+  @@index([categoryId, active])
+  @@index([price])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  sortOrder Int     @default(0)
+}
+
+model Review {
+  id        String        @id @default(cuid())
+  productId String
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int // 1..5
+  title     String?
+  body      String
+  verified  Boolean       @default(false) // bought this product
+  hidden    Boolean       @default(false) // admin moderation
+  createdAt DateTime      @default(now())
+  photos    ReviewPhoto[]
+
+  @@unique([productId, userId])
+}
+
+model ReviewPhoto {
+  id       String @id @default(cuid())
+  reviewId String
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  url      String
+}
+
+model CartItem {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int     @default(1)
+
+  @@unique([userId, productId])
+}
+
+model Address {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String
+  line1     String
+  line2     String?
+  city      String
+  state     String
+  pincode   String
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  number        String      @unique // human friendly, e.g. TBS-1A2B3C
+  userId        String
+  user          User        @relation(fields: [userId], references: [id])
+  status        String      @default("PENDING_PAYMENT") // PENDING_PAYMENT | PAID | SHIPPED | DELIVERED | CANCELLED | PAYMENT_FAILED
+  subtotal      Int
+  shipping      Int
+  total         Int
+  paymentMethod String? // UPI | CARD | NETBANKING | COD
+  paymentRef    String?
+  shipName      String
+  shipPhone     String
+  shipLine1     String
+  shipLine2     String?
+  shipCity      String
+  shipState     String
+  shipPincode   String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  items         OrderItem[]
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  name      String // snapshot at purchase time
+  price     Int
+  quantity  Int
+  image     String?
+}

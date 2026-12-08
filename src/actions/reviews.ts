@@ -1,0 +1,68 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { getUser } from "@/lib/auth";
+import { saveImages } from "@/lib/uploads";
+import { refreshRating } from "@/lib/catalog";
+
+const schema = z.object({
+  productId: z.string().min(1),
+  rating: z.coerce.number().int().min(1, "Pick a star rating").max(5),
+  title: z.string().trim().max(100).optional(),
+  body: z.string().trim().min(10, "Tell us a little more (at least 10 characters)").max(2000),
+});
+
+export type ReviewState = { ok?: boolean; error?: string };
+
+export async function submitReview(_: ReviewState, form: FormData): Promise<ReviewState> {
+  const user = await getUser();
+  if (!user) return { error: "Please log in to write a review." };
+
+  const parsed = schema.safeParse({
+    productId: form.get("productId"),
+    rating: form.get("rating"),
+    title: form.get("title") || undefined,
+    body: form.get("body"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { productId, rating, title, body } = parsed.data;
+
+  const product = await db.product.findUnique({ where: { id: productId } });
+  if (!product) return { error: "Product not found" };
+
+  let photos: string[] = [];
+  try {
+    photos = await saveImages(form.getAll("photos") as File[], 5);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+
+  const verified = !!(await db.orderItem.findFirst({
+    where: { productId, order: { userId: user.id, status: { in: ["PAID", "SHIPPED", "DELIVERED"] } } },
+  }));
+
+  const existing = await db.review.findUnique({ where: { productId_userId: { productId, userId: user.id } } });
+  if (existing) {
+    await db.review.update({
+      where: { id: existing.id },
+      data: {
+        rating,
+        title,
+        body,
+        verified,
+        createdAt: new Date(),
+        ...(photos.length ? { photos: { deleteMany: {}, create: photos.map((url) => ({ url })) } } : {}),
+      },
+    });
+  } else {
+    await db.review.create({
+      data: { productId, userId: user.id, rating, title, body, verified, photos: { create: photos.map((url) => ({ url })) } },
+    });
+  }
+  await refreshRating(productId);
+  revalidatePath(`/products/${product.slug}`);
+  revalidatePath("/community");
+  return { ok: true };
+}
