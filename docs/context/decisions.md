@@ -49,3 +49,12 @@ User wants a page listing added/changed/fixed/removed per version. `src/data/rel
 
 **D-016 · Project memory in the repo (CLAUDE.md + docs/context) and a `save-memory` skill** (2026-12-09)
 User wants fresh sessions to know why every file exists. Repo docs travel with the code and git history. Skill is named `save-memory` because `/memory` is a built-in Claude Code command.
+
+**D-017 · Real SMS on hold; live site runs demo mode with a private admin PIN** (2026-12-09)
+Partly supersedes D-013. The user needs a client demo before paying for SMS and DLT registration. Production uses `OTP_DEV_MODE=true` and `SMS_PROVIDER=console`, so shoppers see their code on screen. Admin codes are still never shown in production, because otherwise any visitor could open /admin. Instead, admin numbers may enter `ADMIN_DEMO_PIN`. It's accepted only in demo mode, only for admin phones, only after an OTP request, and it counts toward the attempt limit (`src/lib/otp.ts` `allowAdminPin`). Trade-off: a static secret is weaker than an OTP, so remove it when real SMS goes live. Rejected: on-screen OTP for everyone (admin takeover), and reading admin codes from Vercel logs (clumsy in a live demo).
+
+**D-018 · Vercel env managed via CLI; Neon connected manually, not via the Storage integration** (2026-12-09)
+The user created Neon themselves and put the pooled URL in `.env` as `NEON_DATABASE_URL`. Vercel `DATABASE_URL` is that pooled URL; `DATABASE_URL_UNPOOLED` is the same host without `-pooler`. Production gets a separate `AUTH_SECRET` from local. The Blob store was created with `vercel blob create-store`. Vars are Production-only (except Blob), so preview deploys are not set up yet.
+
+**D-019 · MSG91 key variable named `MSG91_API_KEY`** (2026-12-09)
+Matches the name the user chose; `MSG91_AUTH_KEY` is still accepted as a fallback.

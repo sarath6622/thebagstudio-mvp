@@ -1,7 +1,10 @@
-/* Seed sample catalog, an admin user and a few reviews. Run: npm run db:seed */
+/* Seed sample catalog, an admin user and a few reviews. Run: npm run db:seed
+ * SEED_REVIEWS=false → catalog only: no sample reviewers or reviews (use on the live site,
+ * where made-up reviews would look real to visitors). */
 import { PrismaClient } from "@prisma/client";
 
 const db = new PrismaClient();
+const WITH_REVIEWS = process.env.SEED_REVIEWS !== "false";
 const img = (kind: string, hex: string) => `/placeholder/${kind}/${hex}`;
 const HEX: Record<string, string> = {
   Black: "2b2724", Brown: "7a4a2a", Tan: "c39563", Navy: "1f2f57", Olive: "6b6b3a", Grey: "8b8b8b",
@@ -71,9 +74,9 @@ async function main() {
     }
   }
 
-  const users = await Promise.all(
-    reviewers.map((r) => db.user.upsert({ where: { phone: r.phone }, create: r, update: { name: r.name } })),
-  );
+  const users = WITH_REVIEWS
+    ? await Promise.all(reviewers.map((r) => db.user.upsert({ where: { phone: r.phone }, create: r, update: { name: r.name } })))
+    : [];
 
   const now = Date.now();
   for (const [i, p] of products.entries()) {
@@ -88,7 +91,7 @@ async function main() {
       },
     });
     // A few reviews on most products, varied ratings.
-    const n = i % 5 === 4 ? 0 : (i % 4) + 1;
+    const n = !WITH_REVIEWS || i % 5 === 4 ? 0 : (i % 4) + 1;
     for (let k = 0; k < n; k++) {
       const r = sampleReviews[(i + k) % sampleReviews.length];
       await db.review.create({
@@ -110,7 +113,7 @@ async function main() {
   for (const a of admins) {
     await db.user.upsert({ where: { phone: `+91${a}` }, create: { phone: `+91${a}`, name: "Admin", role: "ADMIN" }, update: { role: "ADMIN" } });
   }
-  console.log(`Seeded ${products.length} products. Admin login: ${admins.map((a) => "+91 " + a).join(", ")}`);
+  console.log(`Seeded ${products.length} products${WITH_REVIEWS ? " with sample reviews" : " (no reviews)"}. Admin login: ${admins.map((a) => "+91 " + a).join(", ")}`);
 }
 
 main().finally(() => db.$disconnect());

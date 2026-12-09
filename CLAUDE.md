@@ -4,24 +4,32 @@ Mobile-first e-commerce store for **bags and bottles** (India, INR, +91 phones).
 Next.js 15 App Router + Server Actions · TypeScript · Tailwind v4 · Prisma 6 · PostgreSQL (Neon) · Vercel Blob · deployed on Vercel.
 Repo: https://github.com/sarath6622/thebagstudio-mvp (branch `main`).
 
+## Current state (update when it changes)
+- Live: https://thebagstudio-mvp.vercel.app (Vercel project `thebagstudio-mvp`, deploys on push to `main`). Version in `package.json` / `src/data/releases.ts`.
+- **Demo mode is on in production:** login codes are shown on screen and admin logs in with `ADMIN_DEMO_PIN`. Real SMS (MSG91) is **on hold** until client approval and billing; steps are in `docs/context/msg91-dlt-setup.md`.
+- Production holds 21 **sample** products (no reviews) for the client demo.
+- Open items: see the latest file in `docs/context/sessions/`.
+
 ## Read before editing
 Detailed context lives in `docs/context/` — read the relevant parts before changing code:
 - `docs/context/architecture.md` — how every module connects, data flow, and *why* each file is built the way it is
 - `docs/context/decisions.md` — numbered decision log (D-xxx) with reasons and trade-offs
 - `docs/context/sessions/` — one log per working session (what was asked, what changed, open items). Read the latest 1–2.
+- `docs/context/msg91-dlt-setup.md` — how to switch from demo OTP to real SMS
 
 ## Commands
 - `npm run db:local` — start local Postgres (prisma dev, ports 51213–51215). Needed before `npm run dev`.
 - `npm run dev` · `npm run build` · `npm run lint` · `npx tsc --noEmit`
 - `npm run db:migrate -- --name <change>` — after editing `prisma/schema.prisma` (creates a migration; commit it)
-- `npm run db:seed` — wipe catalog/orders/reviews and load sample data (keeps users)
+- `npm run db:seed` — wipe catalog/orders/reviews and load sample data (keeps users). `SEED_REVIEWS=false` = catalog only (used for production)
 - Prisma blocks `migrate reset` / `--force-reset` from AI agents; ask the user to run those.
 
 ## Standing rules (do these every session)
 1. **Release notes:** every user-visible change, removal or fix gets an entry in `src/data/releases.ts` (shown at `/releases`). New version → bump `package.json` `version` to match. Group under Added / Changed / Fixed / Removed, written for shop owners, not developers.
-2. **Test live:** use the Playwright MCP (`.mcp.json`) to click through changed flows on a phone-sized viewport (390×844) against `npm run dev`. OTP in dev mode is shown on screen. Admin login: `9999999999`.
+2. **Test live:** use the Playwright MCP (needs a session started after `.mcp.json` was added, with the server approved) (`.mcp.json`) to click through changed flows on a phone-sized viewport (390×844) against `npm run dev`. OTP in dev mode is shown on screen. Admin login: `9999999999`.
 3. **Memory:** when the user runs `/save-memory` (or at the end of a significant session), follow `.claude/skills/save-memory/SKILL.md`.
-4. Typecheck + lint before committing. Commit/push only when asked.
+4. Typecheck + lint before committing. Commit/push only when asked. Pushing `main` deploys to production.
+5. The user usually runs `npm run dev` on :3000. Don't run `next build` in the project folder while it's up (it overwrites `.next`); build or test destructively in a scratch copy with its own `prisma dev -n <name>` DB.
 
 ## Conventions
 - Prices are **integers in paise** (`₹1 = 100`). Format with `formatINR` from `src/lib/money.ts`.

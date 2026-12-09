@@ -24,6 +24,8 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - `src/lib/otp.ts` — codes are SHA-256 hashed with AUTH_SECRET (never stored plain), 5-min TTL, 5 attempts, 30s resend cooldown, 5 sends / 15 min per phone. Issuing a new code invalidates older ones.
 - `src/lib/session.ts` — edge-safe (used by middleware) JWT sign/verify with `jose`, HS256, 30 days, cookie `tbs_session` (httpOnly, lax).
 - `src/lib/auth.ts` — server-only helpers: `getSession`, `getUser` (DB lookup — role is re-read from DB, the JWT role is only used by middleware for a fast redirect), `requireUser(next)`, `requireAdmin()`.
+- **Demo mode (current live setting, D-017):** with `OTP_DEV_MODE="true"`, the OTP is returned to the browser and shown, except for admin phones in production. Those can enter `ADMIN_DEMO_PIN` instead: `verifyOtp(..., { allowAdminPin })` in `lib/otp.ts`, enabled from `actions/auth.ts` only when demo mode is on and the phone is in `ADMIN_PHONES`. It still requires a fresh OTP request and counts toward attempts.
+- SMS providers live in `src/lib/sms.ts` (console / twilio / msg91 via `SMS_PROVIDER`). MSG91 setup is paused; see `docs/context/msg91-dlt-setup.md`.
 - **Gotcha:** setting a cookie inside a server action re-renders the current page. `/login` must therefore NOT server-redirect logged-in users, or the name step gets skipped. `LoginForm` redirects only if the user was already logged in on arrival (`wasLoggedInOnArrival`).
 
 ## Catalog, search & filters
@@ -69,7 +71,18 @@ Local dev DB is `prisma dev` (PGlite-based); its URLs need `&pgbouncer=true&conn
 - Layout: `Header` (sticky on desktop only; mobile header scrolls away so the sticky filter bar can sit at top-0), `BottomNav` (mobile), `Footer` (desktop, links to /releases).
 
 ## Deployment (Vercel)
-- Build command `vercel-build`: `prisma generate && prisma migrate deploy && next build` (migrations apply on each deploy).
-- Integrations: Neon (sets DATABASE_URL, DATABASE_URL_UNPOOLED), Vercel Blob (sets BLOB_READ_WRITE_TOKEN).
-- Manual env: AUTH_SECRET (prod-only value), ADMIN_PHONES, OTP_DEV_MODE=false, SMS_PROVIDER + provider keys.
-- Seed production once from a machine with the prod DATABASE_URL: `npm run db:seed` (destructive to catalog/orders — only on an empty store).
+- Project `thebagstudio-mvp` (team `sector-7`), Git integration on `main`. Every push to `main` deploys to production at https://thebagstudio-mvp.vercel.app.
+- Build: the `vercel-build` script runs `prisma generate && prisma migrate deploy && next build`, so migrations apply on each deploy.
+- Local folder is linked (`.vercel/`, gitignored). `vercel link` also wrote `.env.local` (OIDC + Blob token), which overrides `.env`, so local uploads currently go to the production Blob store.
+- **Production env vars (all marked Sensitive, can't be pulled back):**
+  - `DATABASE_URL` (Neon pooled) and `DATABASE_URL_UNPOOLED` (same host without `-pooler`)
+  - `AUTH_SECRET` (prod-only value)
+  - `ADMIN_PHONES`
+  - `OTP_DEV_MODE=true` and `SMS_PROVIDER=console` (demo mode)
+  - `ADMIN_DEMO_PIN`
+  - `MSG91_API_KEY` (kept for later)
+  - `BLOB_READ_WRITE_TOKEN` (store `thebagstudio-photos`; set for all environments)
+- Preview environment has no DB vars yet, so preview builds would fail.
+- Set env from the CLI: `printf '%s' "$VALUE" | npx vercel env add NAME production --force`. Strip quotes from `.env` values first.
+- Neon is managed outside Vercel. Its pooled URL is in local `.env` as `NEON_DATABASE_URL`. To migrate prod by hand: `DATABASE_URL=<pooled> DATABASE_URL_UNPOOLED=<direct> npx prisma migrate deploy`.
+- Seeding: `prisma/seed.ts` wipes catalog, orders and reviews (keeps users), so only use it on an empty store. `SEED_REVIEWS=false` loads the catalog without sample reviewers or reviews; production was seeded this way on 2026-12-09 (21 demo products).
