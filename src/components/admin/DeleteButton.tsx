@@ -15,7 +15,7 @@ export function DeleteButton({ action, confirmText, label }: { action: () => Pro
           if (res?.error) alert(res.error);
         });
       }}
-      className="btn h-9 px-2.5 text-red-700 hover:bg-red-50"
+      className="btn h-8 px-2 rounded-lg text-red-700 hover:bg-red-50"
       aria-label={label ?? "Delete"}
     >
       <Trash2 className="size-4" /> {label}

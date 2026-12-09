@@ -1,27 +1,34 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCategories } from "@/lib/catalog";
 import { attributeSuggestions } from "@/lib/admin-data";
+import { REVENUE_STATUSES } from "@/lib/utils";
 import { ProductForm } from "@/components/admin/ProductForm";
 
 export const metadata = { title: "Edit product" };
 
 export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [product, categories, suggestions] = await Promise.all([
+  const [product, categories, suggestions, items, hiddenReviews] = await Promise.all([
     db.product.findUnique({ where: { id }, include: { images: { orderBy: { sortOrder: "asc" } } } }),
     getCategories(),
     attributeSuggestions(),
+    db.orderItem.findMany({
+      where: { productId: id, order: { status: { in: REVENUE_STATUSES } } },
+      select: { quantity: true, price: true, orderId: true, order: { select: { createdAt: true } } },
+    }),
+    db.review.count({ where: { productId: id, hidden: true } }),
   ]);
   if (!product) notFound();
-  return (
-    <div className="max-w-3xl">
-      <div className="flex items-center justify-between mb-5 gap-3">
-        <h1 className="font-display text-2xl md:text-3xl font-bold">Edit product</h1>
-        {product.active && <Link href={`/products/${product.slug}`} className="text-sm text-brand">View in store →</Link>}
-      </div>
-      <ProductForm product={product} categories={categories} suggestions={suggestions} />
-    </div>
-  );
+  const last = items.reduce<Date | null>((d, i) => (!d || i.order.createdAt > d ? i.order.createdAt : d), null);
+  const stats = {
+    sold: items.reduce((n, i) => n + i.quantity, 0),
+    revenue: items.reduce((n, i) => n + i.price * i.quantity, 0),
+    orders: new Set(items.map((i) => i.orderId)).size,
+    ratingAvg: product.ratingAvg,
+    ratingCount: product.ratingCount,
+    hiddenReviews,
+    lastSold: last ? last.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : null,
+  };
+  return <ProductForm product={product} categories={categories} suggestions={suggestions} stats={stats} />;
 }

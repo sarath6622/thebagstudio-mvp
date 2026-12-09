@@ -74,3 +74,23 @@ One obvious next step per screen for mobile shoppers: `btn-accent` (gold) for Bu
 **D-024 · Distraction-free purchase flow** (2026-12-09)
 Category pills are hidden on cart/checkout/login/pay and the bottom nav on checkout/pay; a Cart → Address → Payment stepper was added; "Buy now" skips the cart and goes to `/checkout`. State defaults to Kerala because the store's customers are mostly in Kerala.
 
+**D-025 · Order history as an event table, not status timestamps** (2026-12-09)
+The user asked for a full admin order-management system. `OrderEvent` (status?, message, actor) records every status change, tracking update and payment outcome, so the admin order page shows who did what and when. Rejected: `shippedAt`/`deliveredAt` columns (they don't capture repeated or failed attempts, or tracking changes). Orders placed before this release have no history.
+
+**D-026 · Order status rules enforced on the server** (2026-12-09)
+Cancelled is final, and a paid order can't go back to unpaid (cancel instead). Unpaid → paid by an admin takes stock; paid → cancelled returns it. Reason: the old free-form status select could put stock out of sync (cancel, then reopen, then cancel again would return stock twice).
+
+**D-027 · Revenue = orders in Confirmed / Shipped / Delivered, by order date, in IST** (2026-12-09)
+COD orders count when confirmed, not when cash is collected; the reports page separately shows COD still to be collected (confirmed or shipped, not yet delivered). Cancelled and unpaid orders are excluded and shown as separate figures. Day boundaries use Asia/Kolkata because the server runs in UTC. Reports aggregate in JS, which is fine at MVP volume; move to SQL when orders grow.
+
+**D-028 · No chart library** (2026-12-09)
+The revenue chart is a single-series navy bar chart built from divs with CSS hover tooltips and a table fallback, so the admin needs no new dependency or client JS. Breakdown lists use thin single-hue bars.
+
+**D-029 · Admin is its own app shell with tables, not the store layout with cards** (2026-12-09)
+The user found the card-list admin hard to use: the store's category pills showed in the admin, there was no sidebar, and lists were hard to scan and filter. Now: a sidebar shell, shop chrome hidden through a client `StoreOnly` wrapper (rejected moving all store pages into a route group, which is a large file move for the same result), and tables with sortable headers, URL-driven filters, pagination and bulk actions on every list. The admin is designed desktop-first (owners manage the shop at a computer); on phones the tables scroll sideways and the sidebar becomes a drawer. This is the one place that departs from the store's mobile-first rule.
+
+**D-030 · Bulk actions reuse the single-item rules** (2026-12-09)
+`bulkOrderStatus` loops through `updateOrderStatus`, so stock and status rules (D-026) can't be bypassed in bulk; skipped orders are reported back. Bulk delete of products archives the ones that have orders, like the single delete.
+
+**D-031 · One font: Inter for headings too** (2026-12-09)
+The user found the Montserrat headings "childish / flashy". Headings now use Inter (bold, letter-spacing -0.025em), the same as the body, which reads as neutral and professional (the look of Stripe- or Shopify-style products). Supersedes the font part of D-021; the navy and gold palette stays. Rejected: a second display face, which adds weight and personality the user doesn't want. The logo image keeps its own lettering.

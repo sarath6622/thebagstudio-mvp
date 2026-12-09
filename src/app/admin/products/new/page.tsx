@@ -6,10 +6,5 @@ export const metadata = { title: "New product" };
 
 export default async function NewProduct() {
   const [categories, suggestions] = await Promise.all([getCategories(), attributeSuggestions()]);
-  return (
-    <div className="max-w-3xl">
-      <h1 className="font-display text-2xl md:text-3xl font-bold mb-5">Add product</h1>
-      <ProductForm categories={categories} suggestions={suggestions} />
-    </div>
-  );
+  return <ProductForm categories={categories} suggestions={suggestions} />;
 }

@@ -1,0 +1,48 @@
+"use client";
+
+import { BulkBar } from "./table/selection";
+import { bulkOrderStatus, bulkProducts, bulkReviews } from "@/actions/admin";
+
+export function OrdersBulk() {
+  return (
+    <BulkBar
+      noun="order"
+      actions={[
+        { label: "Print packing slips", run: async (ids) => { window.open(`/admin/orders/print?ids=${ids.join(",")}`, "_blank"); return { message: "Opened packing slips in a new tab." }; } },
+        { label: "Export CSV", run: async (ids) => { window.location.href = `/admin/orders/export?ids=${ids.join(",")}`; return { message: "Downloading…" }; } },
+        { label: "Mark confirmed", run: (ids) => bulkOrderStatus(ids, "PAID"), confirm: "Mark {n} orders as confirmed? Unpaid orders will take stock now." },
+        { label: "Mark shipped", run: (ids) => bulkOrderStatus(ids, "SHIPPED") },
+        { label: "Mark delivered", run: (ids) => bulkOrderStatus(ids, "DELIVERED") },
+        { label: "Cancel", run: (ids) => bulkOrderStatus(ids, "CANCELLED"), confirm: "Cancel {n} orders? Stock will be returned for paid ones.", danger: true },
+      ]}
+    />
+  );
+}
+
+export function ProductsBulk() {
+  return (
+    <BulkBar
+      noun="product"
+      actions={[
+        { label: "Show in store", run: (ids) => bulkProducts(ids, "show") },
+        { label: "Hide", run: (ids) => bulkProducts(ids, "hide") },
+        { label: "Feature", run: (ids) => bulkProducts(ids, "feature") },
+        { label: "Unfeature", run: (ids) => bulkProducts(ids, "unfeature") },
+        { label: "Delete", run: (ids) => bulkProducts(ids, "delete"), confirm: "Delete {n} products? Products with orders are hidden instead.", danger: true },
+      ]}
+    />
+  );
+}
+
+export function ReviewsBulk() {
+  return (
+    <BulkBar
+      noun="review"
+      actions={[
+        { label: "Show", run: (ids) => bulkReviews(ids, "show") },
+        { label: "Hide", run: (ids) => bulkReviews(ids, "hide") },
+        { label: "Delete", run: (ids) => bulkReviews(ids, "delete"), confirm: "Delete {n} reviews permanently?", danger: true },
+      ]}
+    />
+  );
+}

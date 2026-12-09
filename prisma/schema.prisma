@@ -146,6 +146,9 @@ model Order {
   total         Int
   paymentMethod String? // UPI | CARD | NETBANKING | COD
   paymentRef    String?
+  courier        String? // e.g. "DTDC", "India Post" — set by admin when shipping
+  trackingNumber String?
+  adminNote      String? // private to admins, never shown to the customer
   shipName      String
   shipPhone     String
   shipLine1     String
@@ -156,6 +159,23 @@ model Order {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   items         OrderItem[]
+  events        OrderEvent[]
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+/// Order history shown on the admin order page: status changes, tracking updates, notes.
+model OrderEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    String? // the status the order moved to, if this event changed it
+  message   String
+  actor     String // "customer" | "admin" | "system"
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
 }
 
 model OrderItem {

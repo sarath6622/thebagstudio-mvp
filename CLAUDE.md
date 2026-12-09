@@ -8,8 +8,9 @@ Repo: https://github.com/sarath6622/thebagstudio-mvp (branch `main`).
 - Live: https://thebagstudio-mvp.vercel.app (Vercel project `thebagstudio-mvp`, deploys on push to `main`). Version in `package.json` / `src/data/releases.ts`.
 - **Demo mode is on in production:** login codes are shown on screen and admin logs in with `ADMIN_DEMO_PIN`. Real SMS (MSG91) is **on hold** until client approval and billing; steps are in `docs/context/msg91-dlt-setup.md`.
 - Production holds 21 **sample** products (no reviews) for the client demo.
-- **v0.3.0 brand look:** navy + gold from the client's banner, TBS logo cut from it (`public/brand/`), Montserrat headings. See "UI system" in architecture.md.
+- **v0.3.0 brand look:** navy + gold from the client's banner, TBS logo cut from it (`public/brand/`), Inter for all text (Montserrat dropped in v0.5.0). See "UI system" in architecture.md.
 - **Not ready for real orders yet:** payment is the dummy gateway (Razorpay needed), and demo-mode OTP lets anyone log in as any number.
+- **Admin (v0.4.0–0.5.0):** its own sidebar shell (no shop header), sortable/filterable tables with bulk actions for orders, products, customers, reviews; dashboard charts; order detail with tracking, notes, history, invoices; reports; CSV exports. See "Admin" in architecture.md.
 - Open items: see the latest file in `docs/context/sessions/`.
 
 ## Read before editing
@@ -24,6 +25,7 @@ Detailed context lives in `docs/context/` — read the relevant parts before cha
 - `npm run dev` · `npm run build` · `npm run lint` · `npx tsc --noEmit`
 - `npm run db:migrate -- --name <change>` — after editing `prisma/schema.prisma` (creates a migration; commit it)
 - `npm run db:seed` — wipe catalog/orders/reviews and load sample data (keeps users). `SEED_REVIEWS=false` = catalog only (used for production)
+- `npm run db:demo` — add a year of **synthetic** orders/customers/reviews (local DB only; refuses non-localhost URLs) so the dashboard and reports have data. Demo rows are tagged (`+9170000…` phones, `TBS-D…` orders); `npm run db:demo -- --clean` removes them. Never run against production.
 - Prisma blocks `migrate reset` / `--force-reset` from AI agents; ask the user to run those.
 
 ## Standing rules (do these every session)
@@ -41,4 +43,4 @@ Detailed context lives in `docs/context/` — read the relevant parts before cha
 - Filters are URL-driven (`useFilters` hook) — never keep filter state only in React state.
 - Swappable integrations sit behind interfaces: `src/lib/sms.ts`, `src/lib/payments.ts`, `src/lib/uploads.ts`.
 - Brand: gold `btn-accent` = the one primary action per screen; navy for surfaces/links. The logo image only goes on navy.
-- Mobile first: design at 390px, then `md:`. Inputs ≥16px font (no iOS zoom). Mobile has a fixed bottom nav (hidden on /admin and /pay).
+- Mobile first: design at 390px, then `md:` (except the admin, which is desktop-first tables, D-029). Inputs ≥16px font (no iOS zoom). Mobile has a fixed bottom nav (hidden on /admin and /pay).

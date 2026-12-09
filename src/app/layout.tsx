@@ -1,14 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Montserrat } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/Header";
 import { BottomNav } from "@/components/BottomNav";
 import { Footer } from "@/components/Footer";
 import { getCartCount } from "@/lib/cart";
 import { getSession } from "@/lib/auth";
+import { StoreOnly } from "@/components/StoreOnly";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["600", "700", "800"] });
 
 export const metadata: Metadata = {
   title: { default: "The Bag Studio — Bags & Bottles", template: "%s · The Bag Studio" },
@@ -27,11 +27,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const [cartCount, session] = await Promise.all([getCartCount(), getSession()]);
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${montserrat.variable} font-sans antialiased min-h-dvh flex flex-col`}>
-        <Header />
+      <body className={`${inter.variable} font-sans antialiased min-h-dvh flex flex-col`}>
+        <StoreOnly><Header /></StoreOnly>
         <main className="flex-1 pb-safe">{children}</main>
-        <Footer />
-        <BottomNav cartCount={cartCount} loggedIn={!!session} />
+        <StoreOnly>
+          <Footer />
+          <BottomNav cartCount={cartCount} loggedIn={!!session} />
+        </StoreOnly>
       </body>
     </html>
   );

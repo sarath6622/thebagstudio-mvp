@@ -1,80 +1,221 @@
 import Link from "next/link";
+import { AlertTriangle, ArrowRight, PackageCheck, Plus, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatINR } from "@/lib/money";
+import { REVENUE_STATUSES, cn } from "@/lib/utils";
+import { istDayStart, istYmd } from "@/lib/admin-data";
 import { StatusBadge } from "@/components/StatusBadge";
+import { StockInput } from "@/components/admin/StockInput";
+import { RevenueChart, type DayPoint } from "@/components/admin/RevenueChart";
+import { BarList, OrderFunnel, Panel } from "@/components/admin/charts";
+import { PageHeader, Table } from "@/components/admin/table/ui";
 
-export default async function AdminDashboard() {
-  const paid = { status: { in: ["PAID", "SHIPPED", "DELIVERED"] } };
-  const [revenue, orderCount, toShip, products, lowStock, customers, reviews, recent] = await Promise.all([
-    db.order.aggregate({ where: paid, _sum: { total: true } }),
-    db.order.count({ where: paid }),
-    db.order.count({ where: { status: "PAID" } }),
-    db.product.count({ where: { active: true } }),
-    db.product.findMany({ where: { active: true, stock: { lte: 5 } }, orderBy: { stock: "asc" }, take: 6 }),
-    db.user.count({ where: { role: "CUSTOMER" } }),
-    db.review.count(),
-    db.order.findMany({ orderBy: { createdAt: "desc" }, take: 6, include: { user: true } }),
+const DAY = 86_400_000;
+const RANGES = { "7d": 7, "30d": 30, "90d": 90 } as const;
+type Range = keyof typeof RANGES;
+const PAY: Record<string, string> = { UPI: "UPI", CARD: "Card", NETBANKING: "Net banking", COD: "Cash on delivery" };
+
+export default async function AdminDashboard({ searchParams }: { searchParams: Promise<{ range?: string; chart?: string }> }) {
+  const sp = await searchParams;
+  const range: Range = sp.range && sp.range in RANGES ? (sp.range as Range) : "30d";
+  const metric = sp.chart === "orders" ? "orders" : "revenue";
+  const days = RANGES[range];
+  const todayYmd = istYmd(new Date());
+  const end = new Date(istDayStart(todayYmd).getTime() + DAY);
+  const start = new Date(end.getTime() - days * DAY);
+  const prevStart = new Date(start.getTime() - days * DAY);
+  const fromYmd = istYmd(start);
+  const ordersLink = (extra: string) => `/admin/orders?from=${fromYmd}&to=${todayYmd}${extra}`;
+
+  const [orders, prev, newCustomers, prevCustomers, toShip, unpaid, outOfStock, lowStock, recent] = await Promise.all([
+    db.order.findMany({
+      where: { createdAt: { gte: start, lt: end } },
+      select: { total: true, status: true, paymentMethod: true, createdAt: true, items: { select: { productId: true, name: true, price: true, quantity: true, product: { select: { category: { select: { name: true } } } } } } },
+    }),
+    db.order.aggregate({ where: { createdAt: { gte: prevStart, lt: start }, status: { in: REVENUE_STATUSES } }, _sum: { total: true }, _count: true }),
+    db.user.count({ where: { role: "CUSTOMER", createdAt: { gte: start, lt: end } } }),
+    db.user.count({ where: { role: "CUSTOMER", createdAt: { gte: prevStart, lt: start } } }),
+    db.order.findMany({ where: { status: "PAID" }, select: { total: true } }),
+    db.order.count({ where: { status: { in: ["PENDING_PAYMENT", "PAYMENT_FAILED"] } } }),
+    db.product.count({ where: { active: true, stock: 0 } }),
+    db.product.findMany({ where: { active: true, stock: { lte: 5 } }, orderBy: { stock: "asc" }, take: 6, include: { images: { take: 1, orderBy: { sortOrder: "asc" } } } }),
+    db.order.findMany({ orderBy: { createdAt: "desc" }, take: 7 }),
   ]);
-  const stats = [
-    { label: "Revenue", value: formatINR(revenue._sum.total ?? 0) },
-    { label: "Orders", value: orderCount },
-    { label: "To ship", value: toShip, href: "/admin/orders?status=PAID" },
-    { label: "Active products", value: products, href: "/admin/products" },
-    { label: "Customers", value: customers },
-    { label: "Reviews", value: reviews, href: "/admin/reviews" },
+
+  const paid = orders.filter((o) => REVENUE_STATUSES.includes(o.status));
+  const revenue = paid.reduce((s, o) => s + o.total, 0);
+  const prevRevenue = prev._sum.total ?? 0;
+  const aov = paid.length ? Math.round(revenue / paid.length / 100) * 100 : 0;
+  const prevAov = prev._count ? Math.round(prevRevenue / prev._count / 100) * 100 : 0;
+  const by = (s: string[]) => orders.filter((o) => s.includes(o.status)).length;
+
+  const series: DayPoint[] = [];
+  for (let t = start.getTime(); t < end.getTime(); t += DAY) {
+    const d = new Date(t);
+    series.push({ day: istYmd(d), label: d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }), revenue: 0, orders: 0 });
+  }
+  const idx = new Map(series.map((p, i) => [p.day, i]));
+  for (const o of paid) {
+    const p = series[idx.get(istYmd(o.createdAt)) ?? -1];
+    if (p) { p.revenue += o.total; p.orders += 1; }
+  }
+
+  const tally = (keyOf: (i: (typeof paid)[number]["items"][number]) => string) => {
+    const m = new Map<string, { value: number; qty: number }>();
+    for (const o of paid) for (const i of o.items) {
+      const k = keyOf(i);
+      const r = m.get(k) ?? { value: 0, qty: 0 };
+      r.value += i.price * i.quantity; r.qty += i.quantity; m.set(k, r);
+    }
+    return [...m.entries()].sort((a, b) => b[1].value - a[1].value);
+  };
+  const names = new Map(paid.flatMap((o) => o.items.map((i) => [i.productId, i.name] as const)));
+  const topProducts = tally((i) => i.productId).slice(0, 5).map(([k, v]) => ({ key: k, label: names.get(k) ?? "", value: v.value, sub: `${v.qty} sold`, href: `/admin/products/${k}` }));
+  const byCategory = tally((i) => i.product.category.name).slice(0, 5).map(([k, v]) => ({ key: k, label: k, value: v.value, sub: `${v.qty} sold` }));
+  const payMap = new Map<string, { value: number; n: number }>();
+  for (const o of paid) { const k = o.paymentMethod ?? "Other"; const r = payMap.get(k) ?? { value: 0, n: 0 }; r.value += o.total; r.n++; payMap.set(k, r); }
+  const payments = [...payMap.entries()].sort((a, b) => b[1].value - a[1].value).map(([k, v]) => ({ key: k, label: PAY[k] ?? k, value: v.value, sub: `${v.n} ${v.n === 1 ? "order" : "orders"}`, href: ordersLink(`&pay=${k}`) }));
+
+  const kpis = [
+    { label: "Revenue", value: formatINR(revenue), now: revenue, before: prevRevenue },
+    { label: "Paid orders", value: paid.length, now: paid.length, before: prev._count },
+    { label: "Average order", value: aov ? formatINR(aov) : "—", now: aov, before: prevAov },
+    { label: "New customers", value: newCustomers, now: newCustomers, before: prevCustomers },
   ];
+  const shipValue = toShip.reduce((s, o) => s + o.total, 0);
+  const rangeHref = (r: Range) => `/admin?${new URLSearchParams({ ...(r !== "30d" ? { range: r } : {}), ...(metric === "orders" ? { chart: "orders" } : {}) })}`;
+  const chartHref = (m: string) => `/admin?${new URLSearchParams({ ...(range !== "30d" ? { range } : {}), ...(m === "orders" ? { chart: "orders" } : {}) })}`;
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl md:text-3xl font-bold">Dashboard</h1>
-        <Link href="/admin/products/new" className="btn-primary h-10">+ Add product</Link>
+    <>
+      <PageHeader
+        title="Dashboard"
+        description={`Last ${days} days compared with the ${days} days before`}
+        actions={
+          <>
+            <div className="inline-flex rounded-lg border border-line bg-white p-0.5" role="group" aria-label="Period">
+              {(Object.keys(RANGES) as Range[]).map((r) => (
+                <Link key={r} href={rangeHref(r)} aria-current={r === range ? "true" : undefined} className={cn("h-9 px-3 grid place-items-center rounded-md text-sm font-medium", r === range ? "bg-navy text-white" : "text-muted hover:text-ink")}>
+                  {RANGES[r]} days
+                </Link>
+              ))}
+            </div>
+            <Link href="/admin/products/new" className="btn-accent h-10 px-4 text-sm"><Plus className="size-4" /> Add product</Link>
+          </>
+        }
+      />
+
+      {/* Needs attention */}
+      <div className="grid sm:grid-cols-3 gap-3 mb-5">
+        <AttentionCard href="/admin/orders?status=PAID" icon={PackageCheck} label="To pack & ship" value={toShip.length} sub={toShip.length ? `${formatINR(shipValue)} of orders waiting` : "All caught up"} urgent={toShip.length > 0} />
+        <AttentionCard href="/admin/orders?status=PENDING_PAYMENT" icon={Wallet} label="Awaiting or failed payment" value={unpaid} sub="Follow up or cancel" />
+        <AttentionCard href="/admin/products?view=out" icon={AlertTriangle} label="Out of stock" value={outOfStock} sub={outOfStock ? "Shoppers can't buy these" : "Everything in stock"} urgent={outOfStock > 0} />
       </div>
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        {stats.map((s) => {
-          const body = (
-            <>
-              <p className="text-xs text-muted">{s.label}</p>
-              <p className="text-2xl font-semibold mt-1 tabular-nums">{s.value}</p>
-            </>
-          );
-          return s.href ? (
-            <Link key={s.label} href={s.href} className="card p-4 hover:border-ink">{body}</Link>
-          ) : (
-            <div key={s.label} className="card p-4">{body}</div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+        {kpis.map((k) => {
+          // Skip the comparison when the earlier period is tiny; "+2000%" says nothing useful.
+          const change = k.before && k.before * 20 >= k.now ? Math.round(((k.now - k.before) / k.before) * 100) : null;
+          return (
+            <div key={k.label} className="rounded-2xl border border-line bg-white p-4">
+              <p className="text-xs font-medium text-muted">{k.label}</p>
+              <p className="text-2xl font-semibold mt-1.5 tabular-nums leading-none">{k.value}</p>
+              <p className={cn("mt-2 inline-flex items-center gap-1 text-xs font-medium", change === null ? "text-muted" : change >= 0 ? "text-success" : "text-red-700")}>
+                {change === null ? "No earlier data" : <>{change >= 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}{change >= 0 ? "+" : ""}{change}% vs previous</>}
+              </p>
+            </div>
           );
         })}
       </div>
-      <div className="grid lg:grid-cols-2 gap-4">
-        <section className="card p-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Recent orders</h2>
-            <Link href="/admin/orders" className="text-sm text-brand">All orders</Link>
-          </div>
-          <ul className="mt-3 divide-y divide-line text-sm">
-            {recent.length === 0 && <li className="py-3 text-muted">No orders yet.</li>}
-            {recent.map((o) => (
-              <li key={o.id} className="py-2.5 flex items-center gap-3">
-                <span className="font-medium">{o.number}</span>
-                <span className="text-muted truncate flex-1">{o.user.name ?? o.user.phone}</span>
-                <span>{formatINR(o.total)}</span>
-                <StatusBadge status={o.status} />
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="card p-4">
-          <h2 className="font-semibold">Low stock</h2>
-          <ul className="mt-3 divide-y divide-line text-sm">
-            {lowStock.length === 0 && <li className="py-3 text-muted">All products are well stocked.</li>}
-            {lowStock.map((p) => (
-              <li key={p.id} className="py-2.5 flex items-center gap-3">
-                <Link href={`/admin/products/${p.id}`} className="flex-1 truncate hover:text-brand">{p.name}</Link>
-                <span className={p.stock === 0 ? "text-red-700 font-semibold" : "text-brand font-semibold"}>{p.stock} left</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+
+      <div className="grid xl:grid-cols-3 gap-4 mb-4">
+        <Panel
+          title={metric === "revenue" ? "Revenue per day" : "Paid orders per day"}
+          className="xl:col-span-2"
+          extra={
+            <div className="inline-flex rounded-lg bg-cream p-0.5 text-xs font-medium" role="group" aria-label="Chart">
+              {[["revenue", "Revenue"], ["orders", "Orders"]].map(([m, l]) => (
+                <Link key={m} href={chartHref(m)} scroll={false} aria-current={m === metric ? "true" : undefined} className={cn("h-7 px-3 grid place-items-center rounded-md", m === metric ? "bg-white shadow-sm text-ink" : "text-muted")}>{l}</Link>
+              ))}
+            </div>
+          }
+        >
+          {paid.length === 0 ? <p className="text-sm text-muted py-16 text-center">No paid orders in this period yet.</p> : <RevenueChart data={series} metric={metric} height="h-56" />}
+        </Panel>
+        <Panel title="Order pipeline" extra={<span className="text-xs text-muted">Orders placed in period</span>}>
+          <OrderFunnel
+            stages={[
+              { label: "Placed", count: orders.length, href: ordersLink("") },
+              { label: "Paid / confirmed", count: by(["PAID", "SHIPPED", "DELIVERED"]), href: ordersLink("&status=OPEN") },
+              { label: "Shipped", count: by(["SHIPPED", "DELIVERED"]), href: ordersLink("&status=SHIPPED") },
+              { label: "Delivered", count: by(["DELIVERED"]), href: ordersLink("&status=DELIVERED") },
+            ]}
+            dropped={[
+              { label: "Awaiting payment", count: by(["PENDING_PAYMENT"]), href: ordersLink("&status=PENDING_PAYMENT") },
+              { label: "Payment failed", count: by(["PAYMENT_FAILED"]), href: ordersLink("&status=PAYMENT_FAILED") },
+              { label: "Cancelled", count: by(["CANCELLED"]), href: ordersLink("&status=CANCELLED") },
+            ]}
+          />
+        </Panel>
       </div>
-    </div>
+
+      <div className="grid lg:grid-cols-3 gap-4 mb-4">
+        <Panel title="Best sellers"><BarList rows={topProducts} money empty="No sales in this period." /></Panel>
+        <Panel title="Sales by category"><BarList rows={byCategory} money empty="No sales in this period." /></Panel>
+        <Panel title="Payment methods"><BarList rows={payments} money empty="No payments in this period." /></Panel>
+      </div>
+
+      <div className="grid xl:grid-cols-3 gap-4">
+        <Panel title="Recent orders" flush className="xl:col-span-2" extra={<Link href="/admin/orders" className="text-sm text-navy font-medium inline-flex items-center gap-1">All orders <ArrowRight className="size-3.5" /></Link>}>
+          <div className="border-t border-line">
+            <Table>
+              <thead><tr><th className="text-left">Order</th><th className="text-left">Customer</th><th className="text-left">Date</th><th className="text-right">Total</th><th className="text-left">Status</th></tr></thead>
+              <tbody>
+                {recent.length === 0 && <tr><td colSpan={5} className="text-center text-muted !py-8">No orders yet.</td></tr>}
+                {recent.map((o) => (
+                  <tr key={o.id}>
+                    <td><Link href={`/admin/orders/${o.id}`} className="font-semibold text-navy hover:underline">{o.number}</Link></td>
+                    <td className="max-w-40 truncate">{o.shipName}</td>
+                    <td className="whitespace-nowrap text-muted">{o.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}</td>
+                    <td className="text-right tabular-nums font-medium">{formatINR(o.total)}</td>
+                    <td><StatusBadge status={o.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </div>
+        </Panel>
+        <Panel title="Low stock" extra={<Link href="/admin/products?view=low" className="text-sm text-navy font-medium inline-flex items-center gap-1">Manage <ArrowRight className="size-3.5" /></Link>}>
+          <ul className="divide-y divide-line -my-2">
+            {lowStock.length === 0 && <li className="py-6 text-center text-sm text-muted">All products are well stocked.</li>}
+            {lowStock.map((p) => (
+              <li key={p.id} className="py-2 flex items-center gap-3">
+                <div className="size-9 rounded-lg overflow-hidden bg-sand shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {p.images[0] && <img src={p.images[0].url} alt="" className="size-full object-cover" />}
+                </div>
+                <Link href={`/admin/products/${p.id}`} className="flex-1 min-w-0 truncate text-sm hover:underline">{p.name}</Link>
+                <StockInput key={`${p.id}-${p.stock}`} productId={p.id} stock={p.stock} compact />
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+function AttentionCard({ href, icon: Icon, label, value, sub, urgent }: { href: string; icon: typeof Wallet; label: string; value: number; sub: string; urgent?: boolean }) {
+  return (
+    <Link href={href} className={cn("rounded-2xl border p-4 flex items-center gap-4 transition hover:border-navy", urgent ? "border-accent bg-accent/10" : "border-line bg-white")}>
+      <span className={cn("grid place-items-center size-11 rounded-xl shrink-0", urgent ? "bg-accent text-navy" : "bg-cream text-muted")}><Icon className="size-5" /></span>
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-muted">{label}</p>
+        <p className="text-2xl font-semibold tabular-nums leading-tight">{value}</p>
+        <p className="text-xs text-muted truncate">{sub}</p>
+      </div>
+      <ArrowRight className="size-4 text-muted ml-auto shrink-0" />
+    </Link>
   );
 }

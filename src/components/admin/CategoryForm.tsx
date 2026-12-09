@@ -20,7 +20,7 @@ export function CategoryForm({ parents, category }: { parents: { id: string; nam
         if (img instanceof File && img.size > 0) fd.set("image", await compressImage(img));
         return action(fd);
       }}
-      className="grid sm:grid-cols-2 gap-3"
+      className="grid gap-3"
     >
       {category && <input type="hidden" name="id" value={category.id} />}
       <input name="name" required placeholder="Name, e.g. Backpacks" defaultValue={category?.name} className="input" />
@@ -28,12 +28,12 @@ export function CategoryForm({ parents, category }: { parents: { id: string; nam
         <option value="">Top-level category</option>
         {parents.map((p) => <option key={p.id} value={p.id}>Inside: {p.name}</option>)}
       </select>
-      <input name="description" placeholder="Short description (optional)" defaultValue={category?.description ?? ""} className="input sm:col-span-2" />
-      <input name="sortOrder" type="number" placeholder="Sort order" defaultValue={category?.sortOrder ?? 0} className="input" />
-      <input name="image" type="file" accept="image/*" className="input pt-2 text-sm" />
-      {state.error && <p className="text-sm text-red-700 sm:col-span-2">{state.error}</p>}
-      {state.ok && <p className="text-sm text-success sm:col-span-2">Saved.</p>}
-      <button disabled={pending} className="btn-primary sm:col-span-2">{category ? "Save" : "Add category"}</button>
+      <input name="description" placeholder="Short description (optional)" defaultValue={category?.description ?? ""} className="input" />
+      <label className="block"><span className="label">Position in menu (lower first)</span><input name="sortOrder" type="number" defaultValue={category?.sortOrder ?? 0} className="input" /></label>
+      <label className="block"><span className="label">Image (optional)</span><input name="image" type="file" accept="image/*" className="input pt-2.5 text-sm" /></label>
+      {state.error && <p className="text-sm text-red-700">{state.error}</p>}
+      {state.ok && <p className="text-sm text-success">Saved.</p>}
+      <button disabled={pending} className="btn-primary">{category ? "Save changes" : "Add category"}</button>
     </form>
   );
 }

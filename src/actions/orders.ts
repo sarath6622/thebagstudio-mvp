@@ -9,6 +9,7 @@ import { getCartLines } from "@/lib/cart";
 import { shippingFor } from "@/lib/money";
 import { gateway, type PaymentMethod } from "@/lib/payments";
 import { orderNumber } from "@/lib/utils";
+import { logOrderEvent } from "@/lib/order-events";
 
 const addressSchema = z.object({
   name: z.string().trim().min(2, "Enter the recipient's name"),
@@ -69,6 +70,8 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
     },
   });
 
+  await logOrderEvent(db, order.id, { actor: "customer", status: "PENDING_PAYMENT", message: "Order placed" });
+
   const session = await gateway.createSession(order);
   redirect(session.redirectUrl);
 }
@@ -86,6 +89,7 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
 
   if (!result.ok) {
     await db.order.update({ where: { id: orderId }, data: { status: "PAYMENT_FAILED", paymentMethod: method } });
+    await logOrderEvent(db, orderId, { actor: "system", status: "PAYMENT_FAILED", message: `Payment failed (${method})${result.reason ? `: ${result.reason}` : ""}` });
     revalidatePath(`/orders/${orderId}`);
     return { ok: false, error: result.reason };
   }
@@ -103,6 +107,11 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
         where: { id: orderId },
         data: { status: "PAID", paymentMethod: method, paymentRef: result.reference },
       });
+      await logOrderEvent(tx, orderId, {
+        actor: "system",
+        status: "PAID",
+        message: method === "COD" ? "Confirmed: cash on delivery" : `Payment received (${method})`,
+      });
       await tx.cartItem.deleteMany({
         where: { userId: user.id, productId: { in: order.items.map((i) => i.productId) } },
       });
@@ -119,6 +128,7 @@ export async function cancelOrder(orderId: string) {
   const order = await db.order.findFirst({ where: { id: orderId, userId: user.id } });
   if (!order || !["PENDING_PAYMENT", "PAYMENT_FAILED"].includes(order.status)) return;
   await db.order.update({ where: { id: orderId }, data: { status: "CANCELLED" } });
+  await logOrderEvent(db, orderId, { actor: "customer", status: "CANCELLED", message: "Cancelled by the customer" });
   revalidatePath(`/orders/${orderId}`);
   revalidatePath("/orders");
 }

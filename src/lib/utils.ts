@@ -20,3 +20,7 @@ export const ORDER_STATUS_LABEL: Record<string, string> = {
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
 };
+
+/** Orders in these statuses have been paid (or are COD-confirmed) and count towards revenue. */
+export const REVENUE_STATUSES = ["PAID", "SHIPPED", "DELIVERED"];
+export const ORDER_STATUSES = Object.keys(ORDER_STATUS_LABEL);

@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { saveImages } from "@/lib/uploads";
 import { refreshRating } from "@/lib/catalog";
-import { slugify } from "@/lib/utils";
+import { slugify, ORDER_STATUSES, ORDER_STATUS_LABEL, REVENUE_STATUSES } from "@/lib/utils";
+import { logOrderEvent } from "@/lib/order-events";
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -151,25 +152,107 @@ export async function deleteCategory(id: string): Promise<FormState> {
   return { ok: true };
 }
 
-const STATUSES = ["PENDING_PAYMENT", "PAYMENT_FAILED", "PAID", "SHIPPED", "DELIVERED", "CANCELLED"];
-
-export async function updateOrderStatus(orderId: string, status: string) {
+export async function updateOrderStatus(orderId: string, status: string): Promise<FormState> {
   await requireAdmin();
-  if (!STATUSES.includes(status)) return;
+  if (!ORDER_STATUSES.includes(status)) return { error: "Unknown status" };
   const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
-  if (!order || order.status === status) return;
-  const wasStockTaken = ["PAID", "SHIPPED", "DELIVERED"].includes(order.status);
-  await db.$transaction(async (tx) => {
-    // Return stock when a paid order is cancelled.
-    if (status === "CANCELLED" && wasStockTaken) {
-      for (const i of order.items) {
-        await tx.product.update({ where: { id: i.productId }, data: { stock: { increment: i.quantity } } });
+  if (!order) return { error: "Order not found" };
+  if (order.status === status) return { ok: true };
+  if (order.status === "CANCELLED") return { error: "Cancelled orders can't be reopened. Ask the customer to order again." };
+
+  const hadStock = REVENUE_STATUSES.includes(order.status);
+  const needsStock = REVENUE_STATUSES.includes(status);
+  if (hadStock && !needsStock && status !== "CANCELLED") {
+    return { error: "A paid order can't go back to unpaid. Cancel it instead." };
+  }
+  try {
+    await db.$transaction(async (tx) => {
+      // Unpaid → paid by hand (e.g. bank transfer confirmed): take the stock now.
+      if (needsStock && !hadStock) {
+        for (const i of order.items) {
+          const res = await tx.product.updateMany({
+            where: { id: i.productId, stock: { gte: i.quantity } },
+            data: { stock: { decrement: i.quantity } },
+          });
+          if (res.count === 0) throw new Error(`Not enough stock of “${i.name}” to confirm this order.`);
+        }
       }
+      // Paid → cancelled: put the stock back.
+      if (status === "CANCELLED" && hadStock) {
+        for (const i of order.items) {
+          await tx.product.update({ where: { id: i.productId }, data: { stock: { increment: i.quantity } } });
+        }
+      }
+      await tx.order.update({ where: { id: orderId }, data: { status } });
+      await logOrderEvent(tx, orderId, {
+        status,
+        actor: "admin",
+        message:
+          status === "CANCELLED" && hadStock
+            ? "Cancelled by the shop; stock returned"
+            : needsStock && !hadStock
+              ? `Marked as ${ORDER_STATUS_LABEL[status].toLowerCase()} by the shop`
+              : undefined,
+      });
+    });
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  revalidateOrder(orderId);
+  return { ok: true };
+}
+
+const shippingSchema = z.object({
+  courier: z.string().trim().max(60).optional(),
+  trackingNumber: z.string().trim().max(80).optional(),
+  markShipped: z.literal("on").optional(),
+});
+
+/** Save courier + tracking number; optionally move a confirmed order to Shipped. */
+export async function updateShipping(orderId: string, _: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const parsed = shippingSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { courier, trackingNumber, markShipped } = parsed.data;
+  const order = await db.order.findUnique({ where: { id: orderId } });
+  if (!order) return { error: "Order not found" };
+  const ship = markShipped === "on" && order.status === "PAID";
+  if (ship && !trackingNumber) return { error: "Add the tracking number before marking it shipped." };
+  const changed = (courier || null) !== order.courier || (trackingNumber || null) !== order.trackingNumber;
+  await db.$transaction(async (tx) => {
+    await tx.order.update({
+      where: { id: orderId },
+      data: { courier: blank(courier), trackingNumber: blank(trackingNumber), ...(ship ? { status: "SHIPPED" } : {}) },
+    });
+    if (changed && trackingNumber) {
+      await logOrderEvent(tx, orderId, { actor: "admin", message: `Tracking: ${[courier, trackingNumber].filter(Boolean).join(" · ")}` });
     }
-    await tx.order.update({ where: { id: orderId }, data: { status } });
+    if (ship) await logOrderEvent(tx, orderId, { actor: "admin", status: "SHIPPED" });
   });
-  revalidatePath("/admin/orders");
+  revalidateOrder(orderId);
+  return { ok: true };
+}
+
+export async function saveAdminNote(orderId: string, _: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const note = String(form.get("note") ?? "").trim().slice(0, 2000);
+  await db.order.update({ where: { id: orderId }, data: { adminNote: note || null } });
+  revalidatePath(`/admin/orders/${orderId}`);
+  return { ok: true };
+}
+
+export async function updateStock(productId: string, stock: number): Promise<FormState> {
+  await requireAdmin();
+  if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) return { error: "Enter a whole number, 0 or more" };
+  await db.product.update({ where: { id: productId }, data: { stock } });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+function revalidateOrder(orderId: string) {
+  revalidatePath("/admin", "layout");
   revalidatePath(`/orders/${orderId}`);
+  revalidatePath("/orders");
 }
 
 export async function setReviewHidden(reviewId: string, hidden: boolean) {
@@ -188,4 +271,64 @@ export async function deleteReview(reviewId: string) {
   revalidatePath(`/products/${review.product.slug}`);
   revalidatePath("/admin/reviews");
   revalidatePath("/community");
+}
+
+export type BulkResult = { ok?: boolean; error?: string; message?: string };
+const MAX_BULK = 200;
+
+/** Apply one status to many orders. Each order goes through the same rules as a single change. */
+export async function bulkOrderStatus(ids: string[], status: string): Promise<BulkResult> {
+  await requireAdmin();
+  let done = 0;
+  const failed: string[] = [];
+  for (const id of ids.slice(0, MAX_BULK)) {
+    const res = await updateOrderStatus(id, status);
+    if (res.error) {
+      const o = await db.order.findUnique({ where: { id }, select: { number: true } });
+      failed.push(`${o?.number ?? id}: ${res.error}`);
+    } else done++;
+  }
+  const label = ORDER_STATUS_LABEL[status] ?? status;
+  return {
+    ok: failed.length === 0,
+    message: `${done} ${done === 1 ? "order" : "orders"} marked ${label.toLowerCase()}${failed.length ? `, ${failed.length} skipped` : ""}.`,
+    error: failed.length ? `Some orders were skipped:\n${failed.slice(0, 8).join("\n")}` : undefined,
+  };
+}
+
+export async function setProductFlag(id: string, field: "active" | "featured", value: boolean): Promise<FormState> {
+  await requireAdmin();
+  await db.product.update({ where: { id }, data: { [field]: value } });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function bulkProducts(ids: string[], op: "show" | "hide" | "feature" | "unfeature" | "delete"): Promise<BulkResult> {
+  await requireAdmin();
+  const where = { id: { in: ids.slice(0, MAX_BULK) } };
+  if (op === "delete") {
+    let deleted = 0, archived = 0;
+    for (const id of where.id.in) {
+      const ordered = await db.orderItem.count({ where: { productId: id } });
+      if (ordered) { await db.product.update({ where: { id }, data: { active: false } }); archived++; }
+      else { await db.product.delete({ where: { id } }); deleted++; }
+    }
+    revalidatePath("/", "layout");
+    return { ok: true, message: `${deleted} deleted${archived ? `, ${archived} hidden instead (they have orders)` : ""}.` };
+  }
+  const data = { show: { active: true }, hide: { active: false }, feature: { featured: true }, unfeature: { featured: false } }[op];
+  const r = await db.product.updateMany({ where, data });
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${r.count} ${r.count === 1 ? "product" : "products"} updated.` };
+}
+
+export async function bulkReviews(ids: string[], op: "show" | "hide" | "delete"): Promise<BulkResult> {
+  await requireAdmin();
+  const list = ids.slice(0, MAX_BULK);
+  const reviews = await db.review.findMany({ where: { id: { in: list } }, select: { productId: true } });
+  if (op === "delete") await db.review.deleteMany({ where: { id: { in: list } } });
+  else await db.review.updateMany({ where: { id: { in: list } }, data: { hidden: op === "hide" } });
+  for (const pid of new Set(reviews.map((r) => r.productId))) await refreshRating(pid);
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${reviews.length} ${reviews.length === 1 ? "review" : "reviews"} ${op === "delete" ? "deleted" : op === "hide" ? "hidden" : "shown"}.` };
 }

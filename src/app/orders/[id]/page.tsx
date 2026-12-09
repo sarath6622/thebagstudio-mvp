@@ -57,6 +57,15 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         </ol>
       )}
 
+      {order.trackingNumber && ["SHIPPED", "DELIVERED"].includes(order.status) && (
+        <div className="card p-4 text-sm">
+          <p className="font-semibold">Tracking</p>
+          <p className="text-muted mt-0.5">
+            {order.courier ? `${order.courier} · ` : ""}<span className="text-ink font-medium select-all">{order.trackingNumber}</span>
+          </p>
+        </div>
+      )}
+
       {unpaid && (
         <div className="card p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
           <p className="text-sm">{order.status === "PAYMENT_FAILED" ? "Payment failed for this order." : "This order is awaiting payment."}</p>
