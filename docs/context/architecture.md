@@ -46,6 +46,7 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - `src/actions/orders.ts`:
   - `placeOrder` — validates address, re-checks stock, saves the address (one per user), creates Order with **price/name/image snapshots** in OrderItem (so later product edits don't change past orders), status `PENDING_PAYMENT`, then redirects to `gateway.createSession().redirectUrl`.
   - `completePayment` — called by the payment page. On success, in ONE transaction: conditional stock decrement (`updateMany where stock >= qty` — fails safely if someone else bought it), status `PAID`, remove those items from the cart. Cart is cleared only on success so a failed payment leaves the cart intact. COD skips the gateway.
+- `AddToCart` "Buy now" adds to cart then goes straight to `/checkout` (login redirect handles guests). `CheckoutForm` defaults state to Kerala.
 - `src/lib/payments.ts` — `PaymentGateway` interface; `DummyGateway` redirects to `/pay/[orderId]` (`components/DummyGateway.tsx`) which simulates success/failure. Swap for Razorpay here + add a webhook route that runs the same success transaction.
 - Order statuses: PENDING_PAYMENT → PAID → SHIPPED → DELIVERED; PAYMENT_FAILED; CANCELLED. Admin cancelling a PAID/SHIPPED/DELIVERED order returns stock.
 
@@ -65,10 +66,20 @@ User, OtpCode, Category (self-relation parent/children, 2 levels used), Product 
 `DATABASE_URL` = pooled (runtime), `DATABASE_URL_UNPOOLED` = direct (migrations).
 Local dev DB is `prisma dev` (PGlite-based); its URLs need `&pgbouncer=true&connection_limit=1` or Prisma hits "prepared statement already exists".
 
-## UI system
-- Tokens in `src/app/globals.css` `@theme`: ink, cream, sand, line, muted, brand (rust #8a3b12), accent (amber CTA #f2a93b), success. Fonts: Inter (sans) + Fraunces (`font-display` for headings) via `@theme inline` (next/font vars live on `<body>`, so `inline` is required).
-- Reusable classes are Tailwind v4 `@utility`: `btn`, `btn-primary`, `btn-accent`, `btn-outline`, `input`, `label`, `card`, `chip`.
-- Layout: `Header` (sticky on desktop only; mobile header scrolls away so the sticky filter bar can sit at top-0), `BottomNav` (mobile), `Footer` (desktop, links to /releases).
+## UI system (brand: navy + gold, since v0.3.0)
+- **Palette** in `src/app/globals.css` `@theme`, sampled from the client's store banner (navy wall + gold "TBS" lettering): `navy` #0e2340 (+ `navy-deep`, `navy-soft`), `accent` gold #d9a83e (+ `accent-dark`), `gold-light` (gold text on navy), `gold-ink` #8a6516 (gold text on white; AA-safe), `ink` (body text), `cream` (page bg #f5f6f8, also light text on navy), `sand`, `line`, `muted`, `success`. `brand` is kept as an alias of navy so older `text-brand` classes still work. All text pairs checked ≥ 4.5:1 (WCAG AA).
+- **Rule:** gold = the single primary action per screen (`btn-accent`: Buy now, Checkout, Get OTP, Pay). Navy = brand surfaces/links/secondary (`btn-primary`). Don't introduce other CTA colours.
+- **Fonts:** Inter (body) + Montserrat 600/700/800 (`font-display`, headings — wide geometric, close to the logo). Defined via `@theme inline` because next/font vars live on `<body>`.
+- **Utilities** (`@utility`): `btn`, `btn-primary`, `btn-accent`, `btn-outline`, `input` (h-12, 16px font → no iOS zoom), `label`, `card`, `chip`, `stepper-btn` (40px +/- buttons, used by `AddToCart` and `CartQty`). `.hero-fade` masks the hero photo's edges into the navy panel.
+- **Brand assets** (`public/brand/`, generated from the banner with Pillow — see session 2026-12-09-ui-rebrand for the script approach): `logo.webp` (THE BAG STUDIO + TBS, transparent, 640px, ~35 KB), `logo-tagline.webp` (with "The leading bag retail network in Kerala"; not used yet), `hero-bags.webp` (the bags photo from the banner), `icon-192/512.png`. App icons via Next file conventions: `src/app/icon.png`, `apple-icon.png`, `favicon.ico` (TBS on navy). **The logo only works on navy** — gold on white has low contrast and the cut-out has dark edge fringes. A vector logo from the client would replace these.
+- **Layout:**
+  - `Header` (server): navy bar with `Logo` + `SearchBar` (white field, gold search button); below it `CategoryStrip` (client, pills; highlights current `?category=`; returns null on `/cart`, `/checkout`, `/login`, `/pay` so the purchase flow has no browse links; wrapper uses `empty:hidden`). Sticky on desktop only — on mobile the header scrolls away so the filter bar can be sticky at top-0.
+  - `BottomNav` (mobile): gold bar marks the active tab; hidden on `/admin`, `/pay`, `/checkout`.
+  - `Footer` (desktop): navy, logo, links incl. /community (Community moved out of the header strip) and /releases.
+  - `CheckoutSteps` (`step` 1|2|3): shown on `/cart`, `/checkout`, and inside `DummyGateway` on `/pay`.
+  - `ProductCard`: white bordered card; gold "NN% OFF" badge on the image when discount ≥ 5% (then `Price showOff={false}` to avoid showing it twice); "Only N left" under the price; out-of-stock overlay.
+  - Mobile sticky action bars (product page `AddToCart`, cart) sit at `bottom: 4rem + safe-area` above the bottom nav.
+- Home hero (`src/app/page.tsx`): navy gradient panel + `hero-bags.webp`, copy "Kerala's leading bag retailer / Bags for every journey."
 
 ## Deployment (Vercel)
 - Project `thebagstudio-mvp` (team `sector-7`), Git integration on `main`. Every push to `main` deploys to production at https://thebagstudio-mvp.vercel.app.

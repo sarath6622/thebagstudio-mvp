@@ -61,3 +61,16 @@ Matches the name the user chose; `MSG91_AUTH_KEY` is still accepted as a fallbac
 
 **D-020 · Live site seeded with the sample catalog, without reviews** (2026-12-09)
 The client demo needs a browsable store, and adding 21 products by hand wasn't practical. Production was seeded with `SEED_REVIEWS=false` (`prisma/seed.ts`), so there are no made-up reviewers or reviews that visitors could mistake for real customer feedback. Placeholder SVG images are used. Replace them with the client's real catalog after approval. Note that re-running the seed wipes products, orders and reviews.
+
+**D-021 · Brand look taken from the client's store banner: navy + gold, Montserrat** (2026-12-09)
+The user supplied the TBS banner and asked to use its colours and logo. Palette was sampled from the image and contrast-checked; Fraunces (serif) was replaced by Montserrat because the logo is a wide geometric sans. The old rust/amber palette was dropped. Token names (`brand`, `accent`, `cream`…) were kept and remapped so existing classes kept working.
+
+**D-022 · Logo cut from the banner JPEG, not redrawn** (2026-12-09)
+The user asked to crop and upscale the logo from the banner. Background keyed out by red-channel distance from a blurred navy estimate, then 4× premultiplied Lanczos upscale with edge tightening; exported as WebP (35 KB). Trade-off: slightly soft and only clean on navy. Rejected: redrawing it as SVG (fidelity risk to a client mark). Replace with the client's vector logo when available.
+
+**D-023 · Gold is the only primary-action colour** (2026-12-09)
+One obvious next step per screen for mobile shoppers: `btn-accent` (gold) for Buy now / Checkout / Get OTP / Pay; "Add to cart" became a navy outline secondary. Rationale: thumb-scanning users follow the brightest button.
+
+**D-024 · Distraction-free purchase flow** (2026-12-09)
+Category pills are hidden on cart/checkout/login/pay and the bottom nav on checkout/pay; a Cart → Address → Payment stepper was added; "Buy now" skips the cart and goes to `/checkout`. State defaults to Kerala because the store's customers are mostly in Kerala.
+

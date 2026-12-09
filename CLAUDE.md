@@ -8,6 +8,8 @@ Repo: https://github.com/sarath6622/thebagstudio-mvp (branch `main`).
 - Live: https://thebagstudio-mvp.vercel.app (Vercel project `thebagstudio-mvp`, deploys on push to `main`). Version in `package.json` / `src/data/releases.ts`.
 - **Demo mode is on in production:** login codes are shown on screen and admin logs in with `ADMIN_DEMO_PIN`. Real SMS (MSG91) is **on hold** until client approval and billing; steps are in `docs/context/msg91-dlt-setup.md`.
 - Production holds 21 **sample** products (no reviews) for the client demo.
+- **v0.3.0 brand look:** navy + gold from the client's banner, TBS logo cut from it (`public/brand/`), Montserrat headings. See "UI system" in architecture.md.
+- **Not ready for real orders yet:** payment is the dummy gateway (Razorpay needed), and demo-mode OTP lets anyone log in as any number.
 - Open items: see the latest file in `docs/context/sessions/`.
 
 ## Read before editing
@@ -26,7 +28,7 @@ Detailed context lives in `docs/context/` — read the relevant parts before cha
 
 ## Standing rules (do these every session)
 1. **Release notes:** every user-visible change, removal or fix gets an entry in `src/data/releases.ts` (shown at `/releases`). New version → bump `package.json` `version` to match. Group under Added / Changed / Fixed / Removed, written for shop owners, not developers.
-2. **Test live:** use the Playwright MCP (needs a session started after `.mcp.json` was added, with the server approved) (`.mcp.json`) to click through changed flows on a phone-sized viewport (390×844) against `npm run dev`. OTP in dev mode is shown on screen. Admin login: `9999999999`.
+2. **Test live:** use the Playwright MCP (needs a session started after `.mcp.json` was added, with the server approved) (`.mcp.json`) to click through changed flows on a phone-sized viewport (390×844) against `npm run dev`. OTP in dev mode is shown on screen. Admin login: `9999999999`. `.playwright-mcp/` must stay gitignored (otherwise Tailwind rebuilds in a loop).
 3. **Memory:** when the user runs `/save-memory` (or at the end of a significant session), follow `.claude/skills/save-memory/SKILL.md`.
 4. Typecheck + lint before committing. Commit/push only when asked. Pushing `main` deploys to production.
 5. The user usually runs `npm run dev` on :3000. Don't run `next build` in the project folder while it's up (it overwrites `.next`); build or test destructively in a scratch copy with its own `prisma dev -n <name>` DB.
@@ -38,4 +40,5 @@ Detailed context lives in `docs/context/` — read the relevant parts before cha
 - Mutations are Server Actions in `src/actions/*` — every admin action calls `requireAdmin()` itself (middleware is not the only guard).
 - Filters are URL-driven (`useFilters` hook) — never keep filter state only in React state.
 - Swappable integrations sit behind interfaces: `src/lib/sms.ts`, `src/lib/payments.ts`, `src/lib/uploads.ts`.
+- Brand: gold `btn-accent` = the one primary action per screen; navy for surfaces/links. The logo image only goes on navy.
 - Mobile first: design at 390px, then `md:`. Inputs ≥16px font (no iOS zoom). Mobile has a fixed bottom nav (hidden on /admin and /pay).
