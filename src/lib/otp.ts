@@ -32,14 +32,22 @@ export async function issueOtp(phone: string) {
   return { ok: true as const, code };
 }
 
-export async function verifyOtp(phone: string, code: string) {
+/**
+ * @param opts.allowAdminPin  Demo mode only: also accept ADMIN_DEMO_PIN for admin phones.
+ *   On-screen OTPs are hidden for admins in production, so this is how the owner
+ *   logs in during client demos without real SMS. Still requires a fresh OTP request
+ *   and counts toward the attempt limit. Remove once real SMS is live.
+ */
+export async function verifyOtp(phone: string, code: string, opts: { allowAdminPin?: boolean } = {}) {
   const otp = await db.otpCode.findFirst({
     where: { phone, consumed: false },
     orderBy: { createdAt: "desc" },
   });
   if (!otp || otp.expiresAt < new Date()) return { ok: false as const, error: "OTP expired. Please request a new one." };
   if (otp.attempts >= OTP_MAX_ATTEMPTS) return { ok: false as const, error: "Too many wrong attempts. Request a new OTP." };
-  if (otp.codeHash !== hash(phone, code)) {
+  const pin = process.env.ADMIN_DEMO_PIN;
+  const pinOk = !!opts.allowAdminPin && !!pin && /^\d{6}$/.test(pin) && code === pin;
+  if (otp.codeHash !== hash(phone, code) && !pinOk) {
     await db.otpCode.update({ where: { id: otp.id }, data: { attempts: { increment: 1 } } });
     return { ok: false as const, error: "Incorrect OTP. Please try again." };
   }

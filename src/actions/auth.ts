@@ -34,7 +34,7 @@ export type OtpVerifyResult = { ok: true; isNew: boolean } | { ok: false; error:
 export async function verifyOtpAction(phone: string, code: string): Promise<OtpVerifyResult> {
   const normalized = normalizePhone(phone);
   if (!normalized || !/^\d{6}$/.test(code)) return { ok: false, error: "Enter the 6-digit OTP." };
-  const res = await verifyOtp(normalized, code);
+  const res = await verifyOtp(normalized, code, { allowAdminPin: otpDevMode() && isAdminPhone(normalized) });
   if (!res.ok) return res;
 
   const admin = isAdminPhone(normalized);

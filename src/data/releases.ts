@@ -16,6 +16,19 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.2.1",
+    date: "2026-12-09",
+    title: "Demo mode for client preview",
+    summary: "Real SMS is on hold until the project is approved and SMS billing and DLT registration are done. The live site uses on-screen login codes so the store can be demoed.",
+    added: [
+      "Private admin demo PIN: in demo mode the admin number logs in with a secret 6-digit PIN instead of an on-screen code, so visitors can't get into the admin panel",
+    ],
+    changed: [
+      "The live site shows the login code on screen (demo mode) instead of sending an SMS",
+      "MSG91 SMS is set up but paused; it will be switched on after DLT approval",
+    ],
+  },
+  {
     version: "0.2.0",
     date: "2026-12-09",
     title: "Ready for Vercel",
