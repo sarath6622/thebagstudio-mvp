@@ -125,3 +125,29 @@ On the shop's product page, the long single-column review list made the page abo
 - **Review list:** cards in 2 columns at xl; only `REVIEWS_SHOWN = 6` appear until `?all=1`.
 
 On phones the order is summary, reviews, then "Review this product", because shoppers read before they write. "You may also like" is topped up to 4 from the parent category (by `ratingCount`) so the row is never half empty.
+
+**D-036 · Only buyers can review a product** (2026-12-09)
+The client wants reviews to be credible and spam-free. `submitReview` refuses anyone without a PAID/SHIPPED/DELIVERED order containing the product (`hasBought` in `lib/catalog.ts`). The product page shows non-buyers a note instead of the form. Every stored review is therefore `verified: true`. The column is kept for older rows and admin display.
+Rejected: letting anyone review and only badging buyers ("Verified purchase"), which was the previous behaviour.
+Trade-offs:
+- Pending-payment and COD-before-confirmation orders can't review yet.
+- A brand-new shop gets reviews slowly.
+- Old non-buyer reviews stay until hidden or deleted in admin.
+
+**D-037 · Checkout: summary owns the CTA on desktop, fixed pay bar on phones** (2026-12-09)
+The old `/checkout` was one wide card of full-width inputs with the button at the bottom. Now:
+- **Desktop (lg+):** two columns. The form is split into Contact and Delivery address sections, and the right column is a sticky summary containing the gold "Continue to payment" button.
+- **Below lg:** the summary collapses to a `<details>` row at the top, and a fixed bottom bar shows the total and the CTA. The bottom nav is already hidden on /checkout.
+- Both buttons sit inside the same `<form>`, so there is a single submit path. The summary JSX is rendered on the server and passed in as a prop (the client component renders it twice: details and aside).
+Also added: a free-delivery nudge and Reassurance badges (secure payment, COD, 7-day returns). These are claims the product page already makes.
+
+**D-038 · PIN code autofill via India Post, through our own cached route** (2026-12-09)
+`/api/pincode/[pin]` → `lib/pincode.ts` → `api.postalpincode.in` (free, no key, no CORS for GET). It is proxied rather than called from the browser so that:
+- Results are cached by Next/Vercel for 30 days.
+- The 4s timeout and state-name mapping live in one place.
+- The client only ever gets `{city, state}`.
+Behaviour:
+- The state is always set from the PIN.
+- The city is filled only if empty or previously auto-filled, so a city the customer typed is never overwritten.
+- Failure is silent apart from a hint; checkout never depends on it.
+Trade-offs: a third-party dependency with no SLA, and India Post's "city" is the district name (Ernakulam, not Kochi). Rejected: bundling a PIN database, which is large and goes stale.

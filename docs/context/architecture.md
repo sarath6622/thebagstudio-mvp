@@ -41,8 +41,8 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
   - **Review layout:** on lg the summary and `ReviewForm` card sit in column 1 (rows 1 and 2) and the list spans column 2. On phones the form card has `order-last`.
   - **Related:** the same category, topped up to 4 from the parent category by `ratingCount`.
 - `AddToCart` (client) — desktop buttons + fixed mobile purchase bar positioned above the bottom nav (`bottom: 4rem + safe-area`). The page adds `pb-20` on mobile so content isn't hidden behind it.
-- `ReviewForm` (client) — star picker, photos (compressed in browser via `lib/compress-image.ts`, previews with object URLs revoked on change, hidden `<input name="photos">` kept in sync with a `DataTransfer`). One review per user per product (`@@unique([productId,userId])`); re-submitting updates it; new photos replace old ones.
-- `src/actions/reviews.ts` — validates (zod), saves photos, sets `verified` if the user has a PAID/SHIPPED/DELIVERED order containing the product, then `refreshRating`.
+- `ReviewForm` (client) — star picker, photos (compressed in browser via `lib/compress-image.ts`, previews with object URLs revoked on change, hidden `<input name="photos">` kept in sync with a `DataTransfer`). One review per user per product (`@@unique([productId,userId])`); re-submitting updates it; new photos replace old ones. Takes `canReview`: non-buyers get a note instead of the form. Submit stays enabled; an `onSubmit` check asks for a star rating.
+- `src/actions/reviews.ts` — validates (zod). Refuses non-buyers via `hasBought(userId, productId)` from `lib/catalog.ts` (a PAID/SHIPPED/DELIVERED order item, D-036) **before** uploading photos, then saves with `verified: true` and calls `refreshRating`. `hasBought` deliberately lives outside the `"use server"` file: every export of an actions file becomes a public endpoint. The product page calls it too, to decide `canReview`.
 - `/community` — masonry grid of reviews that have photos.
 
 ## Cart, checkout, payment, orders
@@ -50,7 +50,12 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - `src/actions/orders.ts`:
   - `placeOrder` — validates address, re-checks stock, saves the address (one per user), creates Order with **price/name/image snapshots** in OrderItem (so later product edits don't change past orders), status `PENDING_PAYMENT`, then redirects to `gateway.createSession().redirectUrl`.
   - `completePayment` — called by the payment page. On success, in ONE transaction: conditional stock decrement (`updateMany where stock >= qty` — fails safely if someone else bought it), status `PAID`, remove those items from the cart. Cart is cleared only on success so a failed payment leaves the cart intact. COD skips the gateway.
-- `AddToCart` "Buy now" adds to cart then goes straight to `/checkout` (login redirect handles guests). `CheckoutForm` defaults state to Kerala.
+- `AddToCart` "Buy now" adds to cart then goes straight to `/checkout` (login redirect handles guests).
+- `/checkout` (D-037): `app/checkout/page.tsx` loads cart lines and the saved address, renders the order summary (with a free-delivery nudge) on the server, and passes it as `summary` to `CheckoutForm`.
+  - `CheckoutForm` (client) is one `<form>` holding the Contact and Delivery address sections, a `<details>` summary (below lg), a sticky aside with the summary and the CTA (lg+), and a fixed mobile pay bar. Both CTAs submit the same form to `placeOrder`.
+  - State defaults to Kerala.
+  - **PIN autofill (D-038):** on 6 digits the form GETs `/api/pincode/[pin]` (`app/api/pincode/[pin]/route.ts` → `lib/pincode.ts` `lookupPincode`, which calls India Post's api.postalpincode.in with a 4s timeout and a 30-day cache, and maps state names onto `STATES`). It always sets the state, and sets the city only if empty or auto-filled (`autoCity`/`cityRef` refs; don't put ref writes inside `setState` updaters, because StrictMode runs them twice). Stale responses are dropped via the `latest` ref.
+  - `lib/india.ts` holds `STATES` and `PincodeInfo` (shared client/server).
 - `src/lib/payments.ts` — `PaymentGateway` interface; `DummyGateway` redirects to `/pay/[orderId]` (`components/DummyGateway.tsx`) which simulates success/failure. Swap for Razorpay here + add a webhook route that runs the same success transaction.
 - Order statuses: PENDING_PAYMENT → PAID → SHIPPED → DELIVERED; PAYMENT_FAILED; CANCELLED. Admin cancelling a PAID/SHIPPED/DELIVERED order returns stock.
 

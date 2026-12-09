@@ -11,6 +11,7 @@ Repo: https://github.com/sarath6622/thebagstudio-mvp (branch `main`).
 - **v0.3.0 brand look:** navy + gold from the client's banner, TBS logo cut from it (`public/brand/`), Inter for all text (Montserrat dropped in v0.5.0). See "UI system" in architecture.md.
 - **Not ready for real orders yet:** payment is the dummy gateway (Razorpay needed), and demo-mode OTP lets anyone log in as any number.
 - **Admin (v0.4.0–0.5.0):** its own sidebar shell (no shop header), sortable/filterable tables with bulk actions for orders, products, customers, reviews; dashboard charts; order detail with tracking, notes, history, invoices; reports; CSV exports. Detail pages (product editor, order, customer) use a sticky action bar + two columns (D-032); follow that for new ones. See "Admin" in architecture.md.
+- **v0.5.1:** only buyers can review a product (D-036); checkout redesigned with PIN code autofill from India Post via `/api/pincode/[pin]` (D-037, D-038).
 - Open items: see the latest file in `docs/context/sessions/`.
 
 ## Read before editing
