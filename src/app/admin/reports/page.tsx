@@ -6,6 +6,7 @@ import { REVENUE_STATUSES, cn } from "@/lib/utils";
 import { istDayStart, istYmd } from "@/lib/admin-data";
 import { RevenueChart, type DayPoint } from "@/components/admin/RevenueChart";
 import { PageHeader } from "@/components/admin/table/ui";
+import { RankList } from "@/components/admin/charts";
 
 export const metadata = { title: "Sales reports" };
 
@@ -89,6 +90,8 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
   const byCategory = group((i) => i.product.category.name).map((r) => ({ ...r, label: r.key }));
   const byPayment = tally(paid, (o) => o.paymentMethod ?? "Other");
   const byCity = tally(paid, (o) => o.shipCity.trim()).slice(0, 6);
+  // Shares: products + categories are of item sales (excl. delivery); payments + cities are of revenue (order totals).
+  const itemSales = byCategory.reduce((s, r) => s + r.revenue, 0);
 
   // Only compare when the earlier period has enough data to mean something (not a handful of rupees).
   const change = prevRevenue && prevRevenue * 20 >= revenue ? Math.round(((revenue - prevRevenue) / prevRevenue) * 100) : null;
@@ -159,10 +162,10 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
       </section>
 
       <div className="grid lg:grid-cols-2 gap-4">
-        <Breakdown title="Best-selling products" rows={topProducts} unit="sold" />
-        <Breakdown title="Sales by category" rows={byCategory} unit="sold" />
-        <Breakdown title="Payment methods" rows={byPayment.map((r) => ({ ...r, label: PAY_LABEL[r.key] ?? r.key }))} unit="orders" />
-        <Breakdown title="Top cities" rows={byCity.map((r) => ({ ...r, label: r.key }))} unit="orders" />
+        <Breakdown title="Best-selling products" rows={topProducts} unit="sold" total={itemSales} />
+        <Breakdown title="Sales by category" rows={byCategory} unit="sold" total={itemSales} />
+        <Breakdown title="Payment methods" rows={byPayment.map((r) => ({ ...r, label: PAY_LABEL[r.key] ?? r.key }))} unit="orders" total={revenue} ranked={false} />
+        <Breakdown title="Top cities" rows={byCity.map((r) => ({ ...r, label: r.key }))} unit="orders" total={revenue} />
       </div>
     </div>
   );
@@ -179,27 +182,17 @@ function tally<T extends { total: number }>(orders: T[], keyOf: (o: T) => string
   return [...m.entries()].map(([key, v]) => ({ key, ...v })).sort((a, b) => b.revenue - a.revenue);
 }
 
-/** Ranked list with a thin single-hue bar showing each row's share of the top row. */
-function Breakdown({ title, rows, unit }: { title: string; rows: { key: string; label: string; revenue: number; qty: number; href?: string }[]; unit: string }) {
-  const max = Math.max(...rows.map((r) => r.revenue), 1);
+/** Report panel: a RankList (rank, value, share of `total`; no bars, D-040). */
+function Breakdown({ title, rows, unit, total, ranked = true }: { title: string; rows: { key: string; label: string; revenue: number; qty: number; href?: string }[]; unit: string; total: number; ranked?: boolean }) {
   return (
     <section className="card p-4 min-w-0">
-      <h2 className="font-semibold">{title}</h2>
-      {rows.length === 0 && <p className="text-sm text-muted mt-3">No sales in this period.</p>}
-      <ul className="mt-3 space-y-3">
-        {rows.map((r) => (
-          <li key={r.key} className="text-sm">
-            <div className="flex items-baseline gap-3">
-              {r.href ? <Link href={r.href} className="flex-1 min-w-0 truncate hover:text-brand">{r.label}</Link> : <span className="flex-1 min-w-0 truncate">{r.label}</span>}
-              <span className="text-xs text-muted tabular-nums shrink-0">{r.qty} {unit === "orders" && r.qty === 1 ? "order" : unit}</span>
-              <span className="font-semibold tabular-nums shrink-0 w-20 text-right">{formatINR(r.revenue)}</span>
-            </div>
-            <div className="mt-1 h-1.5 rounded-full bg-sand overflow-hidden">
-              <div className="h-full rounded-full bg-data" style={{ width: `${(r.revenue / max) * 100}%` }} />
-            </div>
-          </li>
-        ))}
-      </ul>
+      <h2 className="font-semibold mb-4">{title}</h2>
+      <RankList
+        ranked={ranked}
+        total={total}
+        empty="No sales in this period."
+        rows={rows.map((r) => ({ key: r.key, label: r.label, href: r.href, value: r.revenue, sub: `${r.qty} ${unit === "orders" && r.qty === 1 ? "order" : unit}` }))}
+      />
     </section>
   );
 }

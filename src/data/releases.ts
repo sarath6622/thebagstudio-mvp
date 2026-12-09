@@ -16,6 +16,19 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.6.1",
+    date: "2026-12-09",
+    title: "Compact search on phones, clearer report lists",
+    removed: [
+      "The row of three boxes under the home page banner (free shipping, easy returns, secure checkout). The same promises still appear on product pages and at checkout",
+    ],
+    changed: [
+      "The category buttons under the header are a little smaller and lighter (standard size for filter buttons), so they take less space at the top of the page. They're still just as easy to tap",
+      "On phones, the search box in the header is now a small magnifier icon next to the logo. Tap it and a search row slides open under the logo, ready to type; tap the ✕ (or the magnifier again) to close it. The top of every page is shorter, so shoppers see more products",
+      "On the Sales reports page, Best-selling products, Sales by category, Payment methods and Top cities are now numbered lists showing each item's share of sales, the same as on the dashboard, instead of rows of bars",
+    ],
+  },
+  {
     version: "0.6.0",
     date: "2026-12-09",
     title: "New dropdowns and date picker",

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ShoppingBag, User, LayoutDashboard } from "lucide-react";
 import { Logo } from "./Logo";
-import { SearchBar } from "./SearchBar";
+import { MobileSearchProvider, MobileSearchRow, MobileSearchToggle, SearchBar } from "./SearchBar";
 import { CategoryStrip } from "./CategoryStrip";
 import { getCategories } from "@/lib/catalog";
 import { getCartCount } from "@/lib/cart";
@@ -19,6 +19,7 @@ export async function Header() {
   ];
   return (
     <header className="md:sticky top-0 z-40">
+      <MobileSearchProvider>
       <div className="bg-navy text-white">
         <div className="mx-auto max-w-7xl px-4 h-14 md:h-[4.5rem] flex items-center gap-4">
           <Logo />
@@ -26,6 +27,8 @@ export async function Header() {
             <Suspense fallback={<div className="h-11 rounded-xl bg-white" />}><SearchBar /></Suspense>
           </div>
           <nav className="ml-auto flex items-center gap-1">
+            {/* Phones: magnifier that opens the search row below (logo stays visible). */}
+            <div className="md:hidden"><MobileSearchToggle /></div>
             {user?.role === "ADMIN" && (
               <Link href="/admin" className="btn h-10 px-3 text-white hover:bg-white/10" title="Admin panel">
                 <LayoutDashboard className="size-5" />
@@ -47,10 +50,11 @@ export async function Header() {
             </Link>
           </nav>
         </div>
-        <div className="md:hidden px-4 pb-3">
-          <Suspense fallback={<div className="h-11 rounded-xl bg-white" />}><SearchBar /></Suspense>
+        <div className="md:hidden">
+          <Suspense fallback={null}><MobileSearchRow /></Suspense>
         </div>
       </div>
+      </MobileSearchProvider>
       <div className="bg-white border-b border-line empty:hidden">
         <Suspense fallback={null}><CategoryStrip links={links} /></Suspense>
       </div>

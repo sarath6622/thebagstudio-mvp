@@ -161,7 +161,7 @@ The all-navy dashboard read as flat, but a hue per series/KPI read as amateur. R
 Rejected: a categorical palette per category/payment method (5+ hues on one screen, no meaning gained).
 
 **D-040 · Dashboard top-5 panels are ranked lists, not bars** (2026-12-09)
-Three side-by-side panels of identical blue bars looked repetitive and heavy. `RankList` shows a rank badge (only #1 gold, per D-039), the name with a muted sub-line (sold/orders), and the value with its share of the total. Shares: products and categories are of item sales (excluding delivery); payment methods are of revenue (order totals). Payment methods drop the rank badge: it's a split of a whole, not a competition. The Reports page keeps its bars (a longer analysis view).
+Three side-by-side panels of identical blue bars looked repetitive and heavy. `RankList` shows a rank badge (only #1 gold, per D-039), the name with a muted sub-line (sold/orders), and the value with its share of the total. Shares: products and categories are of item sales (excluding delivery); payment methods are of revenue (order totals). Payment methods drop the rank badge: it's a split of a whole, not a competition. Reports uses the same `RankList` for its four panels (top cities share = of revenue); changed in v0.6.1 at the user's request.
 
 **D-041 · Custom Select and date pickers everywhere; no native `<select>` or `<input type="date">`** (2026-12-09)
 Native controls looked different on every OS and browser, and couldn't be searched or styled. The shared components are in `src/components/ui/`:

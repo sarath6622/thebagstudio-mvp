@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Truck, RotateCcw, ShieldCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { db } from "@/lib/db";
 import { getCategories } from "@/lib/catalog";
 import { ProductCard } from "@/components/ProductCard";
@@ -59,21 +59,6 @@ export default async function Home() {
               </Link>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* Trust strip */}
-      <section className="mx-auto max-w-7xl px-4 mt-4">
-        <div className="grid grid-cols-3 gap-2 text-[11px] md:text-sm text-muted">
-          {[
-            { icon: Truck, t: "Free shipping over ₹999" },
-            { icon: RotateCcw, t: "7-day easy returns" },
-            { icon: ShieldCheck, t: "Secure checkout" },
-          ].map(({ icon: Icon, t }) => (
-            <div key={t} className="card flex flex-col md:flex-row items-center justify-center gap-1.5 md:gap-2 p-3 text-center">
-              <Icon className="size-4 text-brand shrink-0" /> {t}
-            </div>
-          ))}
         </div>
       </section>
 
