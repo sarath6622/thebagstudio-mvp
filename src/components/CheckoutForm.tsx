@@ -5,6 +5,7 @@ import { Banknote, Check, ChevronDown, Loader2, Lock, MapPin, RotateCcw, ShieldC
 import { placeOrder, type CheckoutState } from "@/actions/orders";
 import { STATES, type PincodeInfo } from "@/lib/india";
 import { cn } from "@/lib/utils";
+import { Select } from "@/components/ui/Select";
 
 
 type Defaults = Record<"name" | "phone" | "line1" | "line2" | "city" | "state" | "pincode", string>;
@@ -132,10 +133,18 @@ export function CheckoutForm({
               <Field label="City" name="city" value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" />
               <div className="col-span-2 md:col-span-1">
                 <label className="label" htmlFor="state">State</label>
-                <select id="state" name="state" value={region} onChange={(e) => setRegion(e.target.value)} required className="input" autoComplete="address-level1">
-                  <option value="" disabled>Select state</option>
-                  {STATES.map((s) => <option key={s}>{s}</option>)}
-                </select>
+                <Select
+                  id="state"
+                  size="lg"
+                  name="state"
+                  required
+                  value={region}
+                  onChange={setRegion}
+                  autoComplete="address-level1"
+                  placeholder="Select state"
+                  searchPlaceholder="Search states…"
+                  options={STATES.map((s) => ({ value: s, label: s }))}
+                />
               </div>
             </div>
             <p aria-live="polite" className={cn("text-sm -mt-1", pin.status === "missing" ? "text-gold-ink" : "text-muted", pin.status === "idle" || pin.status === "loading" ? "sr-only" : "")}>

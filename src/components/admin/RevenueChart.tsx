@@ -3,7 +3,8 @@ import { formatINR } from "@/lib/money";
 export type DayPoint = { day: string; label: string; revenue: number; orders: number };
 
 /**
- * Single-series daily revenue bars (navy). Hover/focus a bar for its tooltip.
+ * Single-series daily bars in the data blue; the best day is gold and named in a caption below.
+ * Hover/focus a bar for its tooltip.
  * Pure CSS hover, so it stays a server component. A table view sits underneath in the page.
  */
 export function RevenueChart({ data, metric = "revenue", height = "h-44" }: { data: DayPoint[]; metric?: "revenue" | "orders"; height?: string }) {
@@ -14,6 +15,7 @@ export function RevenueChart({ data, metric = "revenue", height = "h-44" }: { da
   const top = Math.ceil(max / step) * step;
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
   const labelEvery = Math.ceil(data.length / 7);
+  const best = data.reduce<DayPoint | null>((b, d) => (val(d) > 0 && (!b || val(d) > val(b)) ? d : b), null);
 
   return (
     <div className="flex gap-2" role="img" aria-label={`${metric === "revenue" ? "Revenue" : "Orders"} per period, ${data.length} bars, highest ${metric === "revenue" ? formatINR(max) : max}`}>
@@ -33,7 +35,7 @@ export function RevenueChart({ data, metric = "revenue", height = "h-44" }: { da
             {data.map((d) => (
               <div key={d.day} tabIndex={0} className="group relative flex-1 h-full flex items-end outline-none">
                 <div
-                  className="w-full rounded-t-[4px] bg-navy group-hover:bg-navy-soft group-focus:bg-navy-soft min-h-0"
+                  className={`w-full rounded-t-[4px] min-h-0 transition-opacity group-hover:opacity-75 group-focus:opacity-75 ${d === best ? "bg-accent-dark" : "bg-data"}`}
                   style={{ height: `${(val(d) / top) * 100}%` }}
                 />
                 <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 hidden group-hover:block group-focus:block z-10 whitespace-nowrap rounded-lg bg-ink text-cream text-xs px-2.5 py-1.5 shadow-lg">
@@ -51,6 +53,12 @@ export function RevenueChart({ data, metric = "revenue", height = "h-44" }: { da
             </span>
           ))}
         </div>
+        {best && (
+          <p className="mt-3 flex items-center gap-2 text-xs text-muted">
+            <span aria-hidden className="size-2.5 rounded-sm bg-accent-dark" />
+            Best day: <span className="font-medium text-ink">{best.label}</span> · <span className="tabular-nums">{metric === "revenue" ? formatINR(best.revenue) : `${best.orders} ${best.orders === 1 ? "order" : "orders"}`}</span>
+          </p>
+        )}
       </div>
     </div>
   );

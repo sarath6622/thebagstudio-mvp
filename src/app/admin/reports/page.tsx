@@ -195,7 +195,7 @@ function Breakdown({ title, rows, unit }: { title: string; rows: { key: string; 
               <span className="font-semibold tabular-nums shrink-0 w-20 text-right">{formatINR(r.revenue)}</span>
             </div>
             <div className="mt-1 h-1.5 rounded-full bg-sand overflow-hidden">
-              <div className="h-full rounded-full bg-navy" style={{ width: `${(r.revenue / max) * 100}%` }} />
+              <div className="h-full rounded-full bg-data" style={{ width: `${(r.revenue / max) * 100}%` }} />
             </div>
           </li>
         ))}

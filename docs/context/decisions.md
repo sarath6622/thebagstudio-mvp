@@ -151,3 +151,21 @@ Behaviour:
 - The city is filled only if empty or previously auto-filled, so a city the customer typed is never overwritten.
 - Failure is silent apart from a hint; checkout never depends on it.
 Trade-offs: a third-party dependency with no SLA, and India Post's "city" is the district name (Ernakulam, not Kochi). Rejected: bundling a PIN database, which is large and goes stale.
+
+**D-039 · Admin colour: every colour has one meaning** (2026-12-09)
+The all-navy dashboard read as flat, but a hue per series/KPI read as amateur. Rule set (tokens in `globals.css`):
+- **Data blue (`--color-data`, #2f6bd8)** for every magnitude: revenue/orders bars, bar lists, funnel stages. Length carries the comparison, so rows never get their own hues.
+- **Gold (`accent-dark`)** marks one highlight per chart (best day), always named in a caption, never colour-alone.
+- **Green / amber / red** only for status meaning: deltas (up/down), delivered, follow-up (awaiting payment), problems (failed payment, out of stock). Attention cards stay white; only the icon chip + hairline border take the tone, and only when the count is non-zero (zero → green check).
+- **Navy** stays the brand chrome (sidebar, selected toggles), not a data colour.
+Rejected: a categorical palette per category/payment method (5+ hues on one screen, no meaning gained).
+
+**D-040 · Dashboard top-5 panels are ranked lists, not bars** (2026-12-09)
+Three side-by-side panels of identical blue bars looked repetitive and heavy. `RankList` shows a rank badge (only #1 gold, per D-039), the name with a muted sub-line (sold/orders), and the value with its share of the total. Shares: products and categories are of item sales (excluding delivery); payment methods are of revenue (order totals). Payment methods drop the rank badge: it's a split of a whole, not a competition. The Reports page keeps its bars (a longer analysis view).
+
+**D-041 · Custom Select and date pickers everywhere; no native `<select>` or `<input type="date">`** (2026-12-09)
+Native controls looked different on every OS and browser, and couldn't be searched or styled. The shared components are in `src/components/ui/`:
+- `Select`: listbox popover. Search turns on automatically past 8 options (`searchable` forces it). Supports groups, hints, disabled options and keyboard nav. In forms, give `name` (and `required`): a hidden proxy input posts the value, takes the browser's required-field bubble (the trigger turns red), and accepts autofill whose text matches an option's value or label. That is how `address-level1` still fills the State at checkout.
+- `DatePicker` (single) and `DateRangePicker` (presets + calendar; two clicks pick a range, with a hover preview). Dates are `YYYY-MM-DD` strings with UTC-only math. Pass `today` from the server (IST) so server and client agree. `rangePresets(today)` and `rangeLabel()` are exported for reuse.
+- `usePopover` / `PopoverPanel`: the panel is portalled to `<body>` with fixed position, so `overflow-hidden` cards and tables can't clip it. It flips above the trigger when there's more room there, closes on outside click or Esc, and returns focus to the trigger.
+Rule: any new dropdown or date field uses these components. Trade-off: more code to own than a library (no Radix or react-day-picker dependency), but it's small and on-brand.

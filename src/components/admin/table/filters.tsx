@@ -5,6 +5,8 @@ import { useRouter, usePathname } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { useFilters } from "@/components/filters/useFilters";
 import { cn } from "@/lib/utils";
+import { Select, type SelectOption } from "@/components/ui/Select";
+import { DateRangePicker } from "@/components/ui/DatePicker";
 
 /** Search box that writes `?q=` to the URL (debounced). */
 export function SearchFilter({ placeholder, param = "q" }: { placeholder: string; param?: string }) {
@@ -32,65 +34,22 @@ export function SearchFilter({ placeholder, param = "q" }: { placeholder: string
 }
 
 /** Dropdown filter bound to one URL param. The first option should be the "all" choice with value "". */
-export function SelectFilter({ param, options, label }: { param: string; options: { value: string; label: string }[]; label: string }) {
+export function SelectFilter({ param, options, label }: { param: string; options: SelectOption[]; label: string }) {
   const { sp, update } = useFilters();
   const value = sp.get(param) ?? "";
-  return (
-    <label className="relative">
-      <span className="sr-only">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => update({ [param]: e.target.value || null })}
-        className={cn(
-          "h-10 rounded-lg border bg-white pl-3 pr-8 text-[16px] md:text-sm outline-none focus:border-navy cursor-pointer",
-          value ? "border-navy text-navy font-medium" : "border-line",
-        )}
-      >
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </label>
-  );
+  return <Select aria-label={label} value={value} onChange={(v) => update({ [param]: v || null })} options={options} active={!!value} searchPlaceholder={`Search ${label.toLowerCase()}…`} />;
 }
 
-/** Date range with quick presets; writes `from` / `to` (YYYY-MM-DD). */
+/** Date range (custom calendar + presets); writes `from` / `to` (YYYY-MM-DD). Future dates are disabled. */
 export function DateRangeFilter({ today }: { today: string }) {
   const { sp, update } = useFilters();
-  const from = sp.get("from") ?? "";
-  const to = sp.get("to") ?? "";
-  const minus = (days: number) => {
-    const d = new Date(`${today}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() - days);
-    return d.toISOString().slice(0, 10);
-  };
-  const presets = [
-    { label: "Today", from: today, to: today },
-    { label: "7 days", from: minus(6), to: today },
-    { label: "30 days", from: minus(29), to: today },
-    { label: "This month", from: today.slice(0, 8) + "01", to: today },
-  ];
-  const activePreset = presets.find((p) => p.from === from && p.to === to)?.label ?? (from || to ? "custom" : "");
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="relative">
-        <span className="sr-only">Date</span>
-        <select
-          value={activePreset}
-          onChange={(e) => {
-            const p = presets.find((x) => x.label === e.target.value);
-            if (p) update({ from: p.from, to: p.to });
-            else if (!e.target.value) update({ from: null, to: null });
-          }}
-          className={cn("h-10 rounded-lg border bg-white pl-3 pr-8 text-[16px] md:text-sm outline-none focus:border-navy cursor-pointer", activePreset ? "border-navy text-navy font-medium" : "border-line")}
-        >
-          <option value="">Any date</option>
-          {presets.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
-          <option value="custom" disabled={activePreset !== "custom"}>Custom range</option>
-        </select>
-      </label>
-      <input type="date" value={from} max={to || undefined} onChange={(e) => update({ from: e.target.value || null })} aria-label="From date" className="h-10 rounded-lg border border-line bg-white px-2 text-[16px] md:text-sm" />
-      <span className="text-muted text-xs">to</span>
-      <input type="date" value={to} min={from || undefined} onChange={(e) => update({ to: e.target.value || null })} aria-label="To date" className="h-10 rounded-lg border border-line bg-white px-2 text-[16px] md:text-sm" />
-    </div>
+    <DateRangePicker
+      today={today}
+      max={today}
+      value={{ from: sp.get("from") ?? undefined, to: sp.get("to") ?? undefined }}
+      onChange={(r) => update({ from: r?.from ?? null, to: r?.to ?? null })}
+    />
   );
 }
 
@@ -174,12 +133,10 @@ export function Pagination({ page, pageSize, total }: { page: number; pageSize: 
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-line text-sm text-muted">
       <p className="tabular-nums">{total ? `Showing ${first}–${last} of ${total}` : "No results"}</p>
       <div className="flex items-center gap-3">
-        <label className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
           Rows
-          <select value={pageSize} onChange={(e) => update({ size: e.target.value === "25" ? null : e.target.value })} className="h-8 rounded-lg border border-line bg-white px-2 text-sm">
-            {[25, 50, 100].map((n) => <option key={n}>{n}</option>)}
-          </select>
-        </label>
+          <Select size="sm" aria-label="Rows per page" align="end" value={String(pageSize)} onChange={(v) => update({ size: v === "25" ? null : v })} options={[25, 50, 100].map((n) => ({ value: String(n), label: String(n) }))} />
+        </div>
         <div className="flex items-center gap-1">
           <button disabled={page <= 1} onClick={() => go(page - 1)} className="grid place-items-center size-8 rounded-lg border border-line bg-white disabled:opacity-40" aria-label="Previous page">
             <ChevronLeft className="size-4" />

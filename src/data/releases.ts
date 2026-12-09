@@ -16,6 +16,33 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.6.0",
+    date: "2026-12-09",
+    title: "New dropdowns and date picker",
+    summary: "Every dropdown and date box in the shop and admin panel now uses one custom design instead of the phone's or browser's built-in one.",
+    added: [
+      "A new date picker for choosing dates: quick choices (Today, Yesterday, Last 7 days, Last 30 days, This month, Last month, Last 90 days) next to a calendar. Click a start date and an end date to pick any range, and the days in between are shaded as you go. Future dates can't be picked when filtering orders",
+      "Long lists like cities, states and categories have a search box at the top of the dropdown, so you can type a few letters instead of scrolling",
+    ],
+    changed: [
+      "All dropdowns look the same everywhere: the admin filters, rows per page, order status, product category, parent category, the shop's Sort menu and the State field at checkout. They work with the keyboard too (arrow keys, Enter, Esc)",
+      "On the Orders page, the date filter is now a single button that shows the chosen range (for example \"2 – 5 Dec 2026\") with a cross to clear it, instead of a dropdown plus two date boxes",
+    ],
+  },
+  {
+    version: "0.5.2",
+    date: "2026-12-09",
+    title: "Easier-to-read admin dashboard",
+    changed: [
+      "The admin dashboard uses colour to mean something instead of being all dark blue. Charts are a lighter blue, the best day on the revenue chart is shown in gold with its date and amount underneath, and delivered orders are green",
+      "The three cards at the top now show how urgent they are: gold for orders to pack, amber for payments to follow up, red for out-of-stock products. When there's nothing to do they show a green tick",
+      "The Sales reports page uses the same blue bars and best-day highlight",
+      "Best sellers and Sales by category on the dashboard are now numbered top-5 lists (number 1 is marked in gold) showing each item's share of sales, instead of rows of bars. Payment methods shows each method's share the same way",
+      "Up and down changes on the summary numbers sit in small green or red labels, so they're easier to spot",
+      "In the order pipeline, \"Awaiting payment\" and \"Payment failed\" have a small amber or red dot",
+    ],
+  },
+  {
     version: "0.5.1",
     date: "2026-12-09",
     title: "Reviews only from real buyers, and a cleaner checkout",

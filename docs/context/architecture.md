@@ -71,7 +71,7 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
   - Table styling is `.admin-table` in globals.css.
 - `lib/admin-data.ts` `listParams(sp, sorts, fallback)` parses page/size/sort/dir against a whitelist. Products and customers are sorted and paginated in memory, which allows sorting by units sold or spend (fine at catalog and customer scale). Orders and reviews paginate in SQL.
 - `lib/admin-customers.ts` `customerRows()` is shared by the customers page and `/admin/customers/export`.
-- Dashboard (`app/admin/page.tsx`): `?range=7d|30d|90d` and `?chart=revenue|orders`. Uses `components/admin/charts.tsx`: `OrderFunnel` (a single-hue funnel by status reached, plus dropped counts), `BarList`, `Panel`. `RevenueChart` takes `metric` and `height`.
+- Dashboard (`app/admin/page.tsx`): `?range=7d|30d|90d` and `?chart=revenue|orders`. Uses `components/admin/charts.tsx`: `OrderFunnel` (funnel in the data blue with the last stage green, plus dropped counts with status dots; colour rules D-039), `RankList` (top-N rows with rank badge, value and share of total, no bars, D-040), `Panel`. `RevenueChart` takes `metric` and `height`.
 - Printing: `/admin/orders/[id]/invoice` and `/admin/orders/print?ids=` both render `InvoiceSheet` (`break-after-page`).
 - **Order management (v0.4.0):**
   - `/admin/orders`: URL-driven filters `q` (order no. / name / phone digits), `status`, `from`/`to` (YYYY-MM-DD, IST), and `page` (25 per page). Status chips show counts from `groupBy`, ignoring the status filter. `lib/admin-data.ts` `orderWhere()` is the single filter builder shared with `/admin/orders/export` (a CSV route handler with a UTF-8 BOM for Excel and a formula-injection guard).
@@ -142,3 +142,8 @@ Local dev DB is `prisma dev` (PGlite-based); its URLs need `&pgbouncer=true&conn
 - Set env from the CLI: `printf '%s' "$VALUE" | npx vercel env add NAME production --force`. Strip quotes from `.env` values first.
 - Neon is managed outside Vercel. Its pooled URL is in local `.env` as `NEON_DATABASE_URL`. To migrate prod by hand: `DATABASE_URL=<pooled> DATABASE_URL_UNPOOLED=<direct> npx prisma migrate deploy`.
 - Seeding: `prisma/seed.ts` wipes catalog, orders and reviews (keeps users), so only use it on an empty store. `SEED_REVIEWS=false` loads the catalog without sample reviewers or reviews; production was seeded this way on 2026-12-09 (21 demo products).
+
+## Shared UI controls (`src/components/ui/`, D-041)
+- `popover.tsx`: `usePopover` (open state, outside-click/Esc, viewport-aware fixed positioning, flip-up), `PopoverPanel` (portal to body), `triggerClass` (sm h-8 / md h-10 filter / lg h-12 = `.input`).
+- `Select.tsx`: replaces native selects. Used by `SelectFilter` and `Pagination` (admin tables), `SortSelect` (store), `OrderStatusSelect`, `CategoryForm`, `ProductForm` (grouped and searchable) and `CheckoutForm` (State: searchable, works with autofill).
+- `DatePicker.tsx`: `Calendar`, `DatePicker`, `DateRangePicker`, `rangePresets`, `rangeLabel`, `addDays`, `formatDay`. `DateRangeFilter` (admin orders) wraps `DateRangePicker` with `max = today`.

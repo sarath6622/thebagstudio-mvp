@@ -8,6 +8,7 @@ import { compressImages } from "@/lib/compress-image";
 import { formatINR } from "@/lib/money";
 import { ImageViewer, type ViewerPhoto } from "./ImageViewer";
 import { cn } from "@/lib/utils";
+import { Select } from "@/components/ui/Select";
 
 type Cat = { id: string; name: string; children: { id: string; name: string }[] };
 type Product = {
@@ -113,15 +114,20 @@ export function ProductForm({ product, categories, suggestions, stats }: {
             </F>
             <div className="grid sm:grid-cols-2 gap-4">
             <F label="Category">
-              <select name="categoryId" required defaultValue={product?.categoryId ?? ""} className="input">
-                <option value="" disabled>Select…</option>
-                {categories.map((c) => (
-                  <optgroup key={c.id} label={c.name}>
-                    <option value={c.id}>{c.name} (general)</option>
-                    {c.children.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+              <Select
+                size="lg"
+                name="categoryId"
+                required
+                searchable
+                aria-label="Category"
+                placeholder="Select a category"
+                searchPlaceholder="Search categories…"
+                defaultValue={product?.categoryId ?? ""}
+                options={categories.flatMap((c) => [
+                  { value: c.id, label: `${c.name} (general)`, group: c.name },
+                  ...c.children.map((s) => ({ value: s.id, label: s.name, group: c.name })),
+                ])}
+              />
             </F>
             <F label="Brand"><input name="brand" defaultValue={product?.brand ?? "The Bag Studio"} className="input" /></F>
             </div>
