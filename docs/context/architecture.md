@@ -35,7 +35,11 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - `src/app/products/page.tsx` renders `FilterPanel` once and passes it both to the sidebar and the mobile sheet.
 
 ## Product page & reviews
-- `src/app/products/[slug]/page.tsx` — gallery, price, stock, `AddToCart`, specs, reviews (histogram links `?stars=N`, `?photos=1` filter the list), customer photos (`PhotoLightbox`), related products.
+- `src/app/products/[slug]/page.tsx` (redesigned in v0.5.0, D-035):
+  - **Top:** `Gallery` (sticky on md+) and an info column in a `lg:` 7fr/5fr grid. The info column holds the price block ("You save", stock dot), `AddToCart` (renders its own fixed mobile purchase bar), a 3-up trust strip (free delivery above `FREE_SHIPPING_ABOVE`, 7-day returns, COD) and specs as 2-col tiles (category is omitted because it's in the breadcrumb).
+  - **Reviews:** a summary card with star bars linking `?stars=N`; URL chips for `stars`, `photos=1` and `all=1` built by a local `href()` helper; review cards in 2 columns at xl, 6 shown unless `all`.
+  - **Review layout:** on lg the summary and `ReviewForm` card sit in column 1 (rows 1 and 2) and the list spans column 2. On phones the form card has `order-last`.
+  - **Related:** the same category, topped up to 4 from the parent category by `ratingCount`.
 - `AddToCart` (client) — desktop buttons + fixed mobile purchase bar positioned above the bottom nav (`bottom: 4rem + safe-area`). The page adds `pb-20` on mobile so content isn't hidden behind it.
 - `ReviewForm` (client) — star picker, photos (compressed in browser via `lib/compress-image.ts`, previews with object URLs revoked on change, hidden `<input name="photos">` kept in sync with a `DataTransfer`). One review per user per product (`@@unique([productId,userId])`); re-submitting updates it; new photos replace old ones.
 - `src/actions/reviews.ts` — validates (zod), saves photos, sets `verified` if the user has a PAID/SHIPPED/DELIVERED order containing the product, then `refreshRating`.
@@ -66,11 +70,22 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - Printing: `/admin/orders/[id]/invoice` and `/admin/orders/print?ids=` both render `InvoiceSheet` (`break-after-page`).
 - **Order management (v0.4.0):**
   - `/admin/orders`: URL-driven filters `q` (order no. / name / phone digits), `status`, `from`/`to` (YYYY-MM-DD, IST), and `page` (25 per page). Status chips show counts from `groupBy`, ignoring the status filter. `lib/admin-data.ts` `orderWhere()` is the single filter builder shared with `/admin/orders/export` (a CSV route handler with a UTF-8 BOM for Excel and a formula-injection guard).
-  - `/admin/orders/[id]`: items, totals, `OrderStatusSelect`, `ShippingForm` (courier + tracking; "Save & ship" moves PAID → SHIPPED), `AdminNoteForm` (`Order.adminNote`, admin-only), history from `OrderEvent`, and Call / WhatsApp links. `/admin/orders/[id]/invoice` is a print page; `@media print` in globals.css hides the site header, footer, bottom nav and `.admin-nav`.
+  - `/admin/orders/[id]` (layout per D-032):
+    - **Sticky bar:** number, status pill, `OrderStatusSelect`, Call, WhatsApp, Invoice.
+    - **Progress tracker:** Placed → Paid/Confirmed (COD) → Shipped (courier + AWB) → Delivered. Times come from the latest `OrderEvent` with that status; a cancelled order shows a single line. `STEP_OF` maps status to step.
+    - **Left:** an items table (stock is red when ≤5) and totals, then `ShippingForm` (courier + tracking; "Save & ship" moves PAID → SHIPPED) and `AdminNoteForm` (`Order.adminNote`, admin-only), side by side at xl.
+    - **Right:** one card with Customer (orders, plus lifetime spend via `aggregate`), Deliver to and Payment ("Collect ₹X" for COD); below it, History as a timeline.
+    - `/admin/orders/[id]/invoice` is a print page; `@media print` in globals.css hides the site header, footer, bottom nav and `.admin-nav`.
   - `updateOrderStatus` rules: CANCELLED is final. Paid statuses (`REVENUE_STATUSES` = PAID/SHIPPED/DELIVERED) can't go back to unpaid. Unpaid → paid takes stock (fails if short); paid → cancelled returns stock. Returns `{ error }`, which the select shows in an alert.
   - `OrderEvent` rows are written by `lib/order-events.ts` `logOrderEvent()` from `actions/orders.ts` (placed, paid, failed, customer cancel) and `actions/admin.ts` (status, tracking). Orders placed before v0.4.0 have no history.
   - `/admin/reports?period=today|7d|30d|month|90d|365d`: revenue = sum of `total` for orders in `REVENUE_STATUSES`, bucketed by IST day (by month for periods longer than 92 days). Aggregation runs in JS over the period's orders, which is fine for MVP volumes; move it to SQL `GROUP BY` if orders reach tens of thousands. `RevenueChart` is a server component with CSS-only hover tooltips, plus a table view.
   - `/admin/customers` (+ `[id]`): spend and order counts are computed from paid orders in JS (capped at 500 users).
+  - `/admin/customers/[id]` (layout per D-032):
+    - **Sticky bar:** initials avatar, segment pill (Repeat buyer / Buyer / No orders yet), Call, WhatsApp.
+    - **KPIs:** 4, each with context (usual payment method, "N days ago", cancellations or average days between orders).
+    - **Left:** `SpendChart` (local: 12 monthly IST bars, hover label, `<details>` table), then an orders table. Its items cell uses `w-full max-w-0` so long names truncate instead of pushing Total out of view.
+    - **Right:** address, "What they buy" (top 5 by spend from paid orders), "In their cart now" with a WhatsApp reminder (only when the cart has items), and reviews.
+    - Hover labels use `hidden group-hover:block`. With `opacity-0` they still take up layout space and caused sideways scrolling on phones.
   - `StockInput`: inline stock editing on the products list and the dashboard; saves with `updateStock` on blur or Enter.
   - Day boundaries use IST: `istDayStart` / `istYmd` in `lib/admin-data.ts`. Admin dates are formatted with `timeZone: "Asia/Kolkata"`, because Vercel runs in UTC.
 - `ProductForm` (v0.5.0 layout): a sticky action bar (back, title, status, View in store, Cancel, Save; "Unsaved changes" via form `onChange` plus a `beforeunload` guard), then a two-column grid (`lg:` 1fr / 340px). Left: Details (name, category, brand, description), Photos (cover and new badges, max 8; clicking one opens `ImageViewer`, a portal modal with a blurred navy backdrop, prev/next, a thumbnail strip, ←/→/Esc, and Remove; any click that isn't on a button or img closes it), Shop filters. Right: Store preview (live from controlled name/price/mrp/stock state), Visibility switches (written to hidden `active`/`featured` inputs), Price & stock with a discount hint, and Sales stats (edit page only; computed in `app/admin/products/[id]/page.tsx` from paid order items). Attribute inputs use `<datalist>` suggestions from existing values (`lib/admin-data.ts`) so colours/materials stay consistent — the filters group on exact strings.
@@ -80,6 +95,9 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - `src/lib/compress-image.ts` (browser) — resizes to 1600px / JPEG 0.82 before upload. Needed because Vercel rejects bodies > 4.5 MB; `next.config.ts` sets server action `bodySizeLimit: "4mb"`.
 - Seed data uses `/placeholder/[kind]/[color]` SVGs (no external image hosts).
 - Images use plain `<img>` (not `next/image`) to avoid remote-pattern config for Blob URLs; fine for MVP.
+
+## Demo data (local only)
+`prisma/demo-data.ts` (`npm run db:demo`, `-- --clean`) — about 12 months of synthetic customers, orders (with events, couriers, notes) and verified reviews, then `refreshRating`. Refuses non-localhost `DATABASE_URL`. Tags: phone prefix `+9170000`, order prefix `TBS-D`. Seeded RNG, so runs are repeatable. Volume curve and loyalty weights are at the top of the file. See D-034.
 
 ## Data model (prisma/schema.prisma)
 User, OtpCode, Category (self-relation parent/children, 2 levels used), Product (+ cached ratingAvg/ratingCount, filter attributes color/material/capacity/brand), ProductImage, Review (+ReviewPhoto), CartItem, Address (one per user in practice), Order (+ shipping address snapshot, courier/trackingNumber/adminNote), OrderItem (snapshots), OrderEvent (order history).

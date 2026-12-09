@@ -94,3 +94,34 @@ The user found the card-list admin hard to use: the store's category pills showe
 
 **D-031 · One font: Inter for headings too** (2026-12-09)
 The user found the Montserrat headings "childish / flashy". Headings now use Inter (bold, letter-spacing -0.025em), the same as the body, which reads as neutral and professional (the look of Stripe- or Shopify-style products). Supersedes the font part of D-021; the navy and gold palette stays. Rejected: a second display face, which adds weight and personality the user doesn't want. The logo image keeps its own lettering.
+
+**D-032 · Admin detail pages use the "sticky bar + two columns" layout** (2026-12-09)
+The user rejected stacked single-column detail pages ("blank space going to waste"; desktop is the admin's main screen). Product editor, order detail and customer detail now share one pattern:
+- **Sticky action bar:** `sticky top-14 md:top-0 -mx-4 md:-mx-8 -mt-5 md:-mt-8`, holding back, title, status pill and all actions.
+- **Body:** `lg:grid-cols-[minmax(0,1fr)_360px]` (400px at 2xl). The work goes on the left (items, forms, order table); people, money and history go on the right.
+
+Phones fall back to one column and hide secondary table columns.
+Trade-off: the page's actions live in the bar, so they must stay few. New admin detail pages should follow this pattern.
+
+**D-033 · Hide "% vs previous" when the earlier period is too small** (2026-12-09)
+With a near-empty earlier window, the 12-month report showed "+236027%". The dashboard KPIs and reports now show the change only when `previous * 20 >= current` (the previous value is at least 5% of the current one); otherwise they show "No earlier data". Trade-off: a genuinely huge jump from a tiny base isn't shown as a percentage.
+
+**D-034 · Synthetic demo data is local-only and tagged** (2026-12-09)
+The user wanted to see the dashboards and reports with realistic numbers. `prisma/demo-data.ts` (`npm run db:demo`) builds about 12 months of sales with a fixed seed, so every run gives the same data:
+- **Pattern:** growth over the year; Onam, Diwali and December peaks; busier weekends and evenings; 600 customers.
+- **Repeat buyers:** about 37% of buyers. The first attempt had 97% repeat buyers; the customer pool was widened and loyalty weights lowered to fix it.
+
+Safety:
+- It refuses any `DATABASE_URL` that isn't localhost, so it can never touch Neon production.
+- Demo rows are tagged (`+9170000…` phones, `TBS-D…` order numbers), so `--clean` removes exactly them.
+- It doesn't touch stock.
+
+Rejected: seeding production with fake orders. It would pollute real revenue figures.
+
+**D-035 · Product page: reviews as filterable cards, 6 shown by default** (2026-12-09)
+On the shop's product page, the long single-column review list made the page about 4,600px tall on desktop. The new layout:
+- **Summary card:** the average plus clickable star bars.
+- **Filter chips:** All, each star rating and With photos. They are URL-driven, like the other store filters.
+- **Review list:** cards in 2 columns at xl; only `REVIEWS_SHOWN = 6` appear until `?all=1`.
+
+On phones the order is summary, reviews, then "Review this product", because shoppers read before they write. "You may also like" is topped up to 4 from the parent category (by `ratingCount`) so the row is never half empty.
