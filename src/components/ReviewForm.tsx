@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Camera, Star, X } from "lucide-react";
 import { submitReview, type ReviewState } from "@/actions/reviews";
 import { cn } from "@/lib/utils";
+import { compressImages } from "@/lib/compress-image";
 
 type Existing = { rating: number; title: string | null; body: string } | null;
 
@@ -105,9 +106,11 @@ export function ReviewForm({ productId, loggedIn, existing, slug }: { productId:
                 accept="image/*"
                 multiple
                 className="sr-only"
-                onChange={(e) => {
-                  setFiles([...files, ...Array.from(e.target.files ?? [])].slice(0, 5));
+                onChange={async (e) => {
+                  const picked = Array.from(e.target.files ?? []);
                   e.target.value = "";
+                  const small = await compressImages(picked);
+                  setFiles((prev) => [...prev, ...small].slice(0, 5));
                 }}
               />
             </label>

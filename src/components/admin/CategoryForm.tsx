@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { saveCategory, type FormState } from "@/actions/admin";
+import { compressImage } from "@/lib/compress-image";
 
 type Category = { id: string; name: string; description: string | null; parentId: string | null; sortOrder: number };
 
@@ -12,7 +13,15 @@ export function CategoryForm({ parents, category }: { parents: { id: string; nam
     if (state.ok && !category) ref.current?.reset();
   }, [state, category]);
   return (
-    <form ref={ref} action={action} className="grid sm:grid-cols-2 gap-3">
+    <form
+      ref={ref}
+      action={async (fd) => {
+        const img = fd.get("image");
+        if (img instanceof File && img.size > 0) fd.set("image", await compressImage(img));
+        return action(fd);
+      }}
+      className="grid sm:grid-cols-2 gap-3"
+    >
       {category && <input type="hidden" name="id" value={category.id} />}
       <input name="name" required placeholder="Name, e.g. Backpacks" defaultValue={category?.name} className="input" />
       <select name="parentId" defaultValue={category?.parentId ?? ""} className="input">

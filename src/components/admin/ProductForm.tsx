@@ -4,6 +4,7 @@ import { useActionState, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ImagePlus, X } from "lucide-react";
 import { saveProduct, type FormState } from "@/actions/admin";
+import { compressImages } from "@/lib/compress-image";
 
 type Cat = { id: string; name: string; children: { id: string; name: string }[] };
 type Product = {
@@ -51,9 +52,11 @@ export function ProductForm({ product, categories, suggestions }: {
               accept="image/*"
               multiple
               className="sr-only"
-              onChange={(e) => {
-                setFiles([...files, ...Array.from(e.target.files ?? [])].slice(0, 8));
+              onChange={async (e) => {
+                const picked = Array.from(e.target.files ?? []);
                 e.target.value = "";
+                const small = await compressImages(picked);
+                setFiles((prev) => [...prev, ...small].slice(0, 8));
               }}
             />
           </label>

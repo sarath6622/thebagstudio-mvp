@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Logo } from "./Logo";
+import { currentVersion } from "@/data/releases";
 
 export function Footer() {
   return (
@@ -8,7 +10,10 @@ export function Footer() {
           <Logo />
           <p>Bags and bottles for everyday carry. Free shipping above ₹999, easy 7-day returns.</p>
         </div>
-        <p>© {new Date().getFullYear()} The Bag Studio</p>
+        <div className="text-right space-y-1">
+          <p>© {new Date().getFullYear()} The Bag Studio</p>
+          <Link href="/releases" className="hover:text-ink">Version {currentVersion} · What&apos;s new</Link>
+        </div>
       </div>
     </footer>
   );

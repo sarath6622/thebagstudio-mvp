@@ -1,0 +1,33 @@
+# The Bag Studio — project guide for Claude
+
+Mobile-first e-commerce store for **bags and bottles** (India, INR, +91 phones).
+Next.js 15 App Router + Server Actions · TypeScript · Tailwind v4 · Prisma 6 · PostgreSQL (Neon) · Vercel Blob · deployed on Vercel.
+Repo: https://github.com/sarath6622/thebagstudio-mvp (branch `main`).
+
+## Read before editing
+Detailed context lives in `docs/context/` — read the relevant parts before changing code:
+- `docs/context/architecture.md` — how every module connects, data flow, and *why* each file is built the way it is
+- `docs/context/decisions.md` — numbered decision log (D-xxx) with reasons and trade-offs
+- `docs/context/sessions/` — one log per working session (what was asked, what changed, open items). Read the latest 1–2.
+
+## Commands
+- `npm run db:local` — start local Postgres (prisma dev, ports 51213–51215). Needed before `npm run dev`.
+- `npm run dev` · `npm run build` · `npm run lint` · `npx tsc --noEmit`
+- `npm run db:migrate -- --name <change>` — after editing `prisma/schema.prisma` (creates a migration; commit it)
+- `npm run db:seed` — wipe catalog/orders/reviews and load sample data (keeps users)
+- Prisma blocks `migrate reset` / `--force-reset` from AI agents; ask the user to run those.
+
+## Standing rules (do these every session)
+1. **Release notes:** every user-visible change, removal or fix gets an entry in `src/data/releases.ts` (shown at `/releases`). New version → bump `package.json` `version` to match. Group under Added / Changed / Fixed / Removed, written for shop owners, not developers.
+2. **Test live:** use the Playwright MCP (`.mcp.json`) to click through changed flows on a phone-sized viewport (390×844) against `npm run dev`. OTP in dev mode is shown on screen. Admin login: `9999999999`.
+3. **Memory:** when the user runs `/save-memory` (or at the end of a significant session), follow `.claude/skills/save-memory/SKILL.md`.
+4. Typecheck + lint before committing. Commit/push only when asked.
+
+## Conventions
+- Prices are **integers in paise** (`₹1 = 100`). Format with `formatINR` from `src/lib/money.ts`.
+- Phones stored E.164 (`+91XXXXXXXXXX`); normalise with `normalizePhone`.
+- Status/role fields are plain strings (not Prisma enums) — valid values listed in schema comments and `ORDER_STATUS_LABEL`.
+- Mutations are Server Actions in `src/actions/*` — every admin action calls `requireAdmin()` itself (middleware is not the only guard).
+- Filters are URL-driven (`useFilters` hook) — never keep filter state only in React state.
+- Swappable integrations sit behind interfaces: `src/lib/sms.ts`, `src/lib/payments.ts`, `src/lib/uploads.ts`.
+- Mobile first: design at 390px, then `md:`. Inputs ≥16px font (no iOS zoom). Mobile has a fixed bottom nav (hidden on /admin and /pay).

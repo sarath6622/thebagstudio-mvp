@@ -1,13 +1,16 @@
-// The Bag Studio — data model.
-// SQLite for the MVP; switch provider to "postgresql" + DATABASE_URL for production.
+// The Bag Studio — data model (PostgreSQL; Neon in production).
+// DATABASE_URL = pooled connection (used at runtime by the app)
+// DATABASE_URL_UNPOOLED = direct connection (used by `prisma migrate`)
+// Both are injected automatically by Vercel's Neon integration.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 model User {

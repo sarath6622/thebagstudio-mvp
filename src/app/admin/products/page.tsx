@@ -9,7 +9,7 @@ export const metadata = { title: "Products" };
 export default async function AdminProducts({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
   const products = await db.product.findMany({
-    where: q ? { OR: [{ name: { contains: q } }, { slug: { contains: q } }] } : {},
+    where: q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { slug: { contains: q, mode: "insensitive" } }] } : {},
     include: { images: { orderBy: { sortOrder: "asc" }, take: 1 }, category: true },
     orderBy: { createdAt: "desc" },
   });

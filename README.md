@@ -2,15 +2,19 @@
 
 Mobile-first store for **bags and bottles**: phone + OTP login, Amazon-style filters, reviews with customer photos, a dummy payment gateway, and an admin panel.
 
-**Stack:** Next.js 15 (App Router, Server Actions) · TypeScript · Tailwind CSS v4 · Prisma · SQLite (swap to Postgres for production)
+**Stack:** Next.js 15 (App Router, Server Actions) · TypeScript · Tailwind CSS v4 · Prisma · PostgreSQL (Neon) · Vercel Blob · Vercel
+
+What changed in each version: see `/releases` in the app (source: `src/data/releases.ts`).
 
 ## Quick start
 
 ```bash
 npm install
-npm run db:push     # create the SQLite database
-npm run db:seed     # 21 sample products, categories, reviews, admin user
-npm run dev         # http://localhost:3000
+cp .env.example .env   # then set AUTH_SECRET
+npm run db:local       # start a local Postgres (Prisma dev server, runs in background)
+npx prisma migrate deploy
+npm run db:seed        # 21 sample products, categories, reviews, admin user
+npm run dev            # http://localhost:3000
 ```
 
 ### Logging in
@@ -40,24 +44,42 @@ prisma/seed.ts            sample data
 src/middleware.ts         route protection (/admin, /account, /orders, /checkout, /pay)
 src/lib/
   auth.ts, session.ts     JWT session cookie
-  otp.ts, sms.ts          OTP issue/verify + SMS provider interface   ← plug real SMS here
+  otp.ts, sms.ts          OTP issue/verify + SMS (console/Twilio/MSG91)
   payments.ts             PaymentGateway interface + DummyGateway     ← plug Razorpay here
-  uploads.ts              image storage (local disk)                  ← plug S3/Cloudinary here
+  uploads.ts              image storage (Vercel Blob / local disk)
   catalog.ts              search, filters, facets
   cart.ts                 guest + user cart
 src/actions/              server actions (auth, cart, reviews, orders, admin)
 src/app/                  pages (store, /admin, /pay, /uploads route, /placeholder SVG route)
 src/components/           UI
+src/data/releases.ts      release notes shown at /releases
+docs/context/             architecture, decisions, session logs (project memory)
 ```
 
-## Going to production: what to swap
+## Deploying to Vercel
 
-1. **SMS OTP.** Implement `SmsProvider.sendOtp` in `src/lib/sms.ts` (MSG91, Twilio, AWS SNS…) and set `OTP_DEV_MODE="false"`. Indian DLT template registration is required for SMS OTPs.
-2. **Payments.** Implement `PaymentGateway` in `src/lib/payments.ts`. For Razorpay: `createSession` creates a Razorpay order; replace `/pay/[orderId]` with Razorpay Checkout; `verify` checks the signature. Also add a webhook route that calls the same success logic as `completePayment` in `src/actions/orders.ts`.
-3. **Database.** In `schema.prisma` set `provider = "postgresql"`, point `DATABASE_URL` at Postgres (Neon, Supabase, RDS), then run `npx prisma migrate dev`.
-4. **Images.** Uploads go to `./uploads` on local disk. That doesn't persist on serverless hosts, so replace `saveImages` in `src/lib/uploads.ts` with S3, R2 or Cloudinary.
-5. **Secrets.** Generate a new long random `AUTH_SECRET`.
-6. **Rate limiting.** OTP limits are per phone number. Add per-IP limits (e.g. Upstash) before launch.
+1. Import the GitHub repo in Vercel. The `vercel-build` script runs `prisma migrate deploy` on every deploy.
+2. **Storage tab → add Neon (Postgres)** and **Blob**. These set `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and `BLOB_READ_WRITE_TOKEN` automatically.
+3. **Environment variables** (Production):
+   - `AUTH_SECRET`: a new random value (`openssl rand -hex 32`). Don't reuse your local one.
+   - `ADMIN_PHONES`: your admin number(s).
+   - `OTP_DEV_MODE=false`
+   - `SMS_PROVIDER=twilio` or `msg91`, plus that provider's keys (see `.env.example`).
+4. Seed once (optional): run `npm run db:seed` locally with `DATABASE_URL` pointing at the production DB. It wipes catalog, orders and reviews, so only do this on an empty store.
+
+### SMS for Indian numbers
+Carriers require **DLT registration** (sender ID + approved template) before OTP SMS are delivered.
+- **MSG91**: create an OTP template containing `##OTP##` in the dashboard and get it DLT-approved. Set `MSG91_API_KEY` and `MSG91_TEMPLATE_ID`.
+- **Twilio**: needs a sender registered for India. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (a number or Messaging Service SID `MG…`).
+
+### Still to do before a real launch
+- **Payments:** implement `PaymentGateway` in `src/lib/payments.ts` (e.g. Razorpay) and add a webhook route.
+- **Rate limiting:** add per-IP limits on OTP requests (e.g. Upstash).
+
+## Working on this repo with Claude
+- `CLAUDE.md` and `docs/context/` hold the architecture, the decision log and per-session notes.
+- Run `/save-memory` at the end of a session to update them.
+- The Playwright MCP (`.mcp.json`) lets Claude test changes in a real browser.
 
 ## Scripts
 
@@ -65,6 +87,8 @@ src/components/           UI
 |---|---|
 | `npm run dev` | dev server |
 | `npm run build && npm start` | production build |
-| `npm run db:push` | sync schema to DB |
+| `npm run db:local` | start local Postgres (background) |
+| `npm run db:migrate -- --name x` | create + apply a migration after schema edits |
+| `npm run db:deploy` | apply migrations (CI / production) |
 | `npm run db:seed` | reset catalog/orders/reviews to sample data |
-| `npm run db:reset` | drop & recreate DB, then seed |
+| `npm run db:studio` | browse the DB |

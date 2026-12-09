@@ -57,12 +57,12 @@ function baseWhere(f: Filters, catIds?: string[]): Prisma.ProductWhereInput {
     const terms = f.q.split(/\s+/).slice(0, 5);
     where.AND = terms.map((t) => ({
       OR: [
-        { name: { contains: t } },
-        { description: { contains: t } },
-        { brand: { contains: t } },
-        { color: { contains: t } },
-        { material: { contains: t } },
-        { category: { name: { contains: t } } },
+        { name: { contains: t, mode: "insensitive" } },
+        { description: { contains: t, mode: "insensitive" } },
+        { brand: { contains: t, mode: "insensitive" } },
+        { color: { contains: t, mode: "insensitive" } },
+        { material: { contains: t, mode: "insensitive" } },
+        { category: { name: { contains: t, mode: "insensitive" } } },
       ],
     }));
   }

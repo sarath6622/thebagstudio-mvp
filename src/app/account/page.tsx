@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Package, LayoutDashboard, LogOut } from "lucide-react";
+import { ChevronRight, Package, LayoutDashboard, LogOut, Sparkles } from "lucide-react";
+import { currentVersion } from "@/data/releases";
 import { requireUser } from "@/lib/auth";
 import { logout } from "@/actions/auth";
 import { maskPhone } from "@/lib/phone";
@@ -24,6 +25,7 @@ export default async function AccountPage() {
       <nav className="card divide-y divide-line">
         <Row href="/orders" icon={<Package className="size-5" />} label="Your orders" />
         {user.role === "ADMIN" && <Row href="/admin" icon={<LayoutDashboard className="size-5" />} label="Admin panel" />}
+        <Row href="/releases" icon={<Sparkles className="size-5" />} label={`What's new · v${currentVersion}`} />
       </nav>
       <form action={logout}>
         <button className="btn-outline w-full h-12 text-red-700">

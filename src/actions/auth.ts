@@ -18,8 +18,15 @@ export async function requestOtp(rawPhone: string): Promise<OtpRequestResult> {
   if (!phone) return { ok: false, error: "Enter a valid 10-digit mobile number." };
   const res = await issueOtp(phone);
   if (!res.ok) return res;
-  await sms.sendOtp(phone, res.code);
-  return { ok: true, phone, masked: maskPhone(phone), devCode: otpDevMode() ? res.code : undefined };
+  try {
+    await sms.sendOtp(phone, res.code);
+  } catch (e) {
+    console.error(`[sms:${sms.name}] send failed`, e);
+    return { ok: false, error: "We couldn't send the SMS right now. Please try again in a minute." };
+  }
+  // Never put an admin's code on screen in production, even if dev mode is left on by mistake.
+  const showCode = otpDevMode() && !(process.env.NODE_ENV === "production" && isAdminPhone(phone));
+  return { ok: true, phone, masked: maskPhone(phone), devCode: showCode ? res.code : undefined };
 }
 
 export type OtpVerifyResult = { ok: true; isNew: boolean } | { ok: false; error: string };
