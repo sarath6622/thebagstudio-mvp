@@ -15,7 +15,7 @@ export default async function AdminCategories() {
   const parents = tree.map((c) => ({ id: c.id, name: c.name }));
   return (
     <div className="space-y-5 max-w-3xl">
-      <h1 className="font-display text-2xl md:text-3xl font-semibold">Categories</h1>
+      <h1 className="font-display text-2xl md:text-3xl font-bold">Categories</h1>
       <div className="card p-4 md:p-5">
         <h2 className="font-semibold mb-3">Add category</h2>
         <CategoryForm parents={parents} />

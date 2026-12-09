@@ -16,6 +16,33 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.3.0",
+    date: "2026-12-09",
+    title: "New look: The Bag Studio navy and gold",
+    summary: "The store now matches The Bag Studio's brand: navy and gold, the TBS logo, and clearer, thumb-friendly screens for shopping on a phone.",
+    added: [
+      "TBS logo in the header and footer, plus a TBS app icon for browser tabs and phone home screens",
+      "Home page banner with The Bag Studio's own bag photo and the line \"Kerala's leading bag retailer\"",
+      "Cart → Address → Payment progress bar, so shoppers can see how close they are to finishing",
+      "Discount badges (for example \"29% OFF\") on product photos",
+      "Category buttons under the search bar, with the current category highlighted",
+    ],
+    changed: [
+      "Colours are now navy and gold (from the store banner) instead of brown and orange",
+      "Headings use Montserrat, a bold font that matches the logo",
+      "Every main button (Buy now, Checkout, Get OTP, Pay) is gold, so the next step is always easy to spot",
+      "\"Buy now\" goes straight to checkout instead of the cart",
+      "Quantity +/- buttons and form fields are larger and easier to tap",
+      "Product cards show the price, MRP and stock warnings more clearly",
+      "The state field at checkout starts on Kerala",
+      "Category links and the bottom menu are hidden during checkout and payment, so nothing gets in the way",
+      "The demo login message is written for customers (\"Demo mode\" instead of \"Dev mode\")",
+    ],
+    fixed: [
+      "Cart said \"1 items\" for a single item",
+    ],
+  },
+  {
     version: "0.2.1",
     date: "2026-12-09",
     title: "Demo mode for client preview",

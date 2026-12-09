@@ -5,6 +5,7 @@ import { getCartLines } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { formatINR, shippingFor } from "@/lib/money";
 import { CheckoutForm } from "@/components/CheckoutForm";
+import { CheckoutSteps } from "@/components/CheckoutSteps";
 
 export const metadata: Metadata = { title: "Checkout" };
 
@@ -18,7 +19,8 @@ export default async function CheckoutPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 md:py-10">
-      <h1 className="font-display text-2xl md:text-3xl font-semibold">Checkout</h1>
+      <CheckoutSteps step={2} />
+      <h1 className="font-display text-2xl md:text-3xl font-bold mt-4">Delivery details</h1>
       <div className="mt-6 md:grid md:grid-cols-[1fr_20rem] md:gap-8 md:items-start">
         <CheckoutForm
           total={formatINR(subtotal + shipping)}

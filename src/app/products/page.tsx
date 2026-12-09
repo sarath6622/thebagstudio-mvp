@@ -24,7 +24,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     <div className="mx-auto max-w-7xl px-4 py-4 md:py-8">
       <div className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl md:text-3xl font-semibold">{heading}</h1>
+          <h1 className="font-display text-2xl md:text-3xl font-bold">{heading}</h1>
           <p className="text-sm text-muted mt-0.5">
             {total} {total === 1 ? "item" : "items"}
           </p>

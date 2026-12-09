@@ -37,7 +37,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
 
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold">Order {order.number}</h1>
+          <h1 className="font-display text-2xl font-bold">Order {order.number}</h1>
           <p className="text-sm text-muted">
             Placed {order.createdAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
           </p>

@@ -1,22 +1,30 @@
 @import "tailwindcss";
 
+/* Brand palette sampled from the TBS banner: deep navy wall + gold lettering.
+   Navy = brand surfaces and links; gold = the one call-to-action colour. */
 @theme {
-  --color-ink: #1d1a16;
-  --color-cream: #faf7f2;
-  --color-sand: #efe7dc;
-  --color-line: #e5ddd1;
-  --color-muted: #6f665c;
-  --color-brand: #8a3b12;
-  --color-brand-dark: #6b2c0c;
-  --color-accent: #f2a93b;
-  --color-accent-dark: #e0952a;
+  --color-ink: #0f1b2d;          /* body text (navy-black) */
+  --color-cream: #f5f6f8;        /* page background, light text on navy */
+  --color-sand: #eceff3;         /* image placeholders, soft fills */
+  --color-line: #e2e6ec;
+  --color-muted: #5a6578;
+  --color-navy: #0e2340;
+  --color-navy-deep: #0a1a30;
+  --color-navy-soft: #1b3a63;
+  --color-brand: #0e2340;        /* links, icons, active states */
+  --color-brand-dark: #0a1a30;
+  --color-accent: #d9a83e;       /* gold: primary buttons, badges, stars */
+  --color-accent-dark: #c4922b;
+  --color-gold-light: #e9c46a;   /* gold text on navy */
+  --color-gold-ink: #8a6516;     /* gold text on white (AA) */
   --color-success: #1f7a4d;
 }
 
 /* inline: next/font defines these variables on <body>, not :root */
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-fraunces), Georgia, serif;
+  /* wide geometric sans, close to the logo lettering */
+  --font-display: var(--font-montserrat), var(--font-inter), ui-sans-serif, sans-serif;
 }
 
 html {
@@ -26,22 +34,32 @@ body {
   background: var(--color-cream);
   color: var(--color-ink);
 }
+h1, h2, h3 {
+  text-wrap: balance;
+}
+.font-display {
+  letter-spacing: -0.015em;
+}
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
 
 /* Reusable primitives */
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 h-11 text-sm font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 h-11 text-[15px] font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none select-none;
 }
 @utility btn-primary {
-  @apply btn bg-ink text-cream hover:bg-black;
+  @apply btn bg-navy text-white hover:bg-navy-soft;
 }
 @utility btn-accent {
-  @apply btn bg-accent text-ink hover:bg-accent-dark;
+  @apply btn bg-accent text-navy shadow-sm shadow-accent/30 hover:bg-accent-dark;
 }
 @utility btn-outline {
-  @apply btn border border-line bg-white hover:border-ink;
+  @apply btn border border-line bg-white text-ink hover:border-navy;
 }
 @utility input {
-  @apply w-full h-11 rounded-xl border border-line bg-white px-3.5 text-[16px] outline-none transition focus:border-ink focus:ring-2 focus:ring-ink/10 placeholder:text-muted/70;
+  @apply w-full h-12 rounded-xl border border-line bg-white px-3.5 text-[16px] outline-none transition focus:border-navy focus:ring-2 focus:ring-navy/15 placeholder:text-muted/70;
 }
 @utility label {
   @apply block text-sm font-medium mb-1.5;
@@ -51,6 +69,18 @@ body {
 }
 @utility chip {
   @apply inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 h-8 text-xs font-medium whitespace-nowrap;
+}
+/* min 44px touch target for +/- steppers */
+@utility stepper-btn {
+  @apply grid place-items-center size-10 disabled:opacity-30;
+}
+
+/* soften the hero photo's edges into the navy panel */
+.hero-fade {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 35%, #000 82%, transparent), linear-gradient(to bottom, transparent, #000 22%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 35%, #000 82%, transparent), linear-gradient(to bottom, transparent, #000 22%);
+  mask-composite: intersect;
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }

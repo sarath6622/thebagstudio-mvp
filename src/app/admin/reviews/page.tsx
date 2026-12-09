@@ -16,7 +16,7 @@ export default async function AdminReviews({ searchParams }: { searchParams: Pro
   const tabs = [["", "All"], ["photos", "With photos"], ["low", "1–2 stars"], ["hidden", "Hidden"]];
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-2xl md:text-3xl font-semibold">Reviews</h1>
+      <h1 className="font-display text-2xl md:text-3xl font-bold">Reviews</h1>
       <div className="flex gap-2 overflow-x-auto no-scrollbar">
         {tabs.map(([k, v]) => (
           <Link key={k} href={k ? `/admin/reviews?filter=${k}` : "/admin/reviews"} className={`chip ${(filter ?? "") === k ? "bg-ink text-cream border-ink" : ""}`}>{v}</Link>

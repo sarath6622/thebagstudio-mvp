@@ -77,11 +77,11 @@ export function LoginForm({ next, loggedIn }: { next: string; loggedIn: boolean 
         className="space-y-5"
       >
         <div>
-          <h1 className="font-display text-2xl font-semibold">Welcome to The Bag Studio 👋</h1>
+          <h1 className="font-display text-2xl font-bold">Welcome to The Bag Studio 👋</h1>
           <p className="text-sm text-muted mt-1">What should we call you?</p>
         </div>
         <input autoFocus className="input h-12" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-        <button className="btn-primary w-full h-12" disabled={pending}>Continue</button>
+        <button className="btn-accent w-full h-12" disabled={pending}>Continue</button>
         <button type="button" className="w-full text-sm text-muted" onClick={() => { router.replace(next); router.refresh(); }}>
           Skip for now
         </button>
@@ -101,14 +101,14 @@ export function LoginForm({ next, loggedIn }: { next: string; loggedIn: boolean 
           <ArrowLeft className="size-4" /> Change number
         </button>
         <div>
-          <h1 className="font-display text-2xl font-semibold">Enter verification code</h1>
+          <h1 className="font-display text-2xl font-bold">Enter verification code</h1>
           <p className="text-sm text-muted mt-1">
             We sent a 6-digit code to <span className="font-medium text-ink">{masked}</span>
           </p>
         </div>
         {devCode && (
           <div className="rounded-xl bg-accent/15 border border-accent/40 px-4 py-3 text-sm">
-            <b>Dev mode:</b> no SMS is sent. Your OTP is{" "}
+            <b>Demo mode:</b> SMS isn&apos;t switched on yet. Tap your code to fill it:{" "}
             <button type="button" className="font-mono font-bold underline" onClick={() => { setCode(devCode); verify(devCode); }}>
               {devCode}
             </button>
@@ -131,7 +131,7 @@ export function LoginForm({ next, loggedIn }: { next: string; loggedIn: boolean 
           className="input h-14 text-center text-2xl font-semibold tracking-[.6em] pl-[.6em]"
         />
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button className="btn-primary w-full h-12" disabled={pending || code.length !== 6}>
+        <button className="btn-accent w-full h-12" disabled={pending || code.length !== 6}>
           {pending ? "Verifying…" : "Verify & continue"}
         </button>
         <p className="text-sm text-center text-muted">
@@ -159,7 +159,7 @@ export function LoginForm({ next, loggedIn }: { next: string; loggedIn: boolean 
         <Smartphone className="size-6 text-brand" />
       </div>
       <div>
-        <h1 className="font-display text-2xl font-semibold">Log in or sign up</h1>
+        <h1 className="font-display text-2xl font-bold">Log in or sign up</h1>
         <p className="text-sm text-muted mt-1">Enter your mobile number — we&apos;ll text you a one-time code. No password needed.</p>
       </div>
       <div>
@@ -180,7 +180,7 @@ export function LoginForm({ next, loggedIn }: { next: string; loggedIn: boolean 
         </div>
       </div>
       {error && <p className="text-sm text-red-700">{error}</p>}
-      <button className="btn-primary w-full h-12" disabled={pending || phone.length !== 10}>
+      <button className="btn-accent w-full h-12" disabled={pending || phone.length !== 10}>
         {pending ? "Sending…" : "Get OTP"}
       </button>
     </form>

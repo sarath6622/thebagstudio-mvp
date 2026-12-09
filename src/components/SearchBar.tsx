@@ -17,19 +17,19 @@ export function SearchBar() {
         if (q.trim()) params.set("q", q.trim());
         router.push(`/products?${params}`);
       }}
-      className="flex h-10 rounded-full border border-line bg-white focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/10 overflow-hidden"
+      className="flex h-11 rounded-xl bg-white focus-within:ring-2 focus-within:ring-accent overflow-hidden"
     >
       <input
         type="search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Search backpacks, totes, bottles…"
-        className="flex-1 min-w-0 bg-transparent px-4 text-[16px] md:text-sm outline-none"
+        placeholder="Search bags, luggage, bottles…"
+        className="flex-1 min-w-0 bg-transparent px-4 text-[16px] text-ink placeholder:text-muted outline-none"
         enterKeyHint="search"
         aria-label="Search products"
       />
-      <button type="submit" className="px-4 bg-accent hover:bg-accent-dark" aria-label="Search">
-        <Search className="size-4" />
+      <button type="submit" className="w-12 grid place-items-center bg-accent text-navy hover:bg-accent-dark" aria-label="Search">
+        <Search className="size-5" strokeWidth={2.4} />
       </button>
     </form>
   );

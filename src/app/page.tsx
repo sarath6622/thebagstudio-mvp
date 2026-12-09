@@ -30,34 +30,35 @@ export default async function Home() {
 
   return (
     <div>
-      {/* Hero */}
-      <section className="mx-auto max-w-7xl px-4 pt-4 md:pt-8">
-        <div className="relative overflow-hidden rounded-3xl bg-brand text-cream px-6 py-10 md:px-14 md:py-20">
-          <div className="relative z-10 max-w-xl">
-            <p className="text-xs uppercase tracking-[.2em] text-accent font-semibold">New season · Everyday carry</p>
-            <h1 className="font-display text-4xl md:text-6xl font-semibold leading-[1.05] mt-3">
-              Carry less.
-              <br />
-              Carry better.
+      {/* Hero — navy + gold, matches the store banner */}
+      <section className="mx-auto max-w-7xl md:px-4 md:pt-6">
+        <div className="relative overflow-hidden md:rounded-3xl bg-gradient-to-br from-navy-soft via-navy to-navy-deep text-white min-h-[22rem] md:min-h-[26rem] flex items-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/hero-bags.webp"
+            alt="Backpacks, trolley and handbags from The Bag Studio"
+            width={880}
+            height={900}
+            fetchPriority="high"
+            className="absolute right-[-3.5rem] bottom-0 h-[88%] md:h-full md:right-10 w-auto object-contain hero-fade"
+          />
+          <div className="relative z-10 px-5 py-9 md:px-14 max-w-[15rem] sm:max-w-sm md:max-w-xl">
+            <p className="text-[11px] md:text-xs uppercase tracking-[.18em] text-gold-light font-semibold">Kerala&apos;s leading bag retailer</p>
+            <h1 className="font-display text-[2rem] md:text-6xl font-bold leading-[1.08] mt-3">
+              Bags for every <span className="text-gold-light">journey.</span>
             </h1>
-            <p className="mt-4 text-cream/80 md:text-lg">
-              Backpacks, totes and bottles made for the way you actually move.
+            <p className="mt-3 text-white/75 text-sm md:text-lg">
+              Backpacks, luggage, handbags and bottles, delivered to your door.
             </p>
-            <div className="mt-7 flex flex-wrap gap-3">
+            <div className="mt-6 flex flex-col sm:flex-row gap-2.5">
               <Link href="/products?category=bags" className="btn-accent h-12 px-6">
                 Shop bags <ArrowRight className="size-4" />
               </Link>
-              <Link href="/products?category=bottles" className="btn h-12 px-6 border border-cream/30 hover:bg-cream/10">
+              <Link href="/products?category=bottles" className="btn h-12 px-6 border border-white/30 text-white hover:bg-white/10">
                 Shop bottles
               </Link>
             </div>
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/placeholder/backpack/f2a93b"
-            alt=""
-            className="absolute -right-12 -top-6 w-40 opacity-25 md:opacity-90 md:top-auto md:w-[26rem] md:right-10 md:-bottom-10 rounded-3xl rotate-6"
-          />
         </div>
       </section>
 
@@ -78,13 +79,13 @@ export default async function Home() {
 
       {/* Categories */}
       <section className="mx-auto max-w-7xl px-4 mt-10">
-        <h2 className="font-display text-2xl font-semibold">Shop by category</h2>
+        <h2 className="font-display text-2xl font-bold">Shop by category</h2>
         <div className="mt-4 flex md:grid md:grid-cols-6 gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 snap-x">
           {categories
             .flatMap((c) => c.children)
             .map((c) => (
-              <Link key={c.id} href={`/products?category=${c.slug}`} className="snap-start shrink-0 w-28 md:w-auto group">
-                <div className="aspect-square rounded-2xl bg-sand overflow-hidden">
+              <Link key={c.id} href={`/products?category=${c.slug}`} className="snap-start shrink-0 w-24 md:w-auto group">
+                <div className="aspect-square rounded-2xl bg-white border border-line overflow-hidden group-hover:border-navy transition">
                   {c.image && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={c.image} alt="" className="size-full object-cover group-hover:scale-105 transition" />
@@ -103,10 +104,10 @@ export default async function Home() {
         <section className="mx-auto max-w-7xl px-4 mt-12">
           <div className="flex items-end justify-between">
             <div>
-              <h2 className="font-display text-2xl font-semibold">From our community</h2>
+              <h2 className="font-display text-2xl font-bold">From our community</h2>
               <p className="text-sm text-muted">Real photos from real customers.</p>
             </div>
-            <Link href="/community" className="text-sm font-medium text-brand">See all</Link>
+            <Link href="/community" className="text-sm font-semibold text-gold-ink">See all</Link>
           </div>
           <div className="mt-4 grid grid-cols-4 md:grid-cols-8 gap-2">
             {photos.map((p) => (
@@ -127,8 +128,8 @@ function ProductRail({ title, href, products }: { title: string; href: string; p
   return (
     <section className="mx-auto max-w-7xl px-4 mt-12">
       <div className="flex items-end justify-between">
-        <h2 className="font-display text-2xl font-semibold">{title}</h2>
-        <Link href={href} className="text-sm font-medium text-brand">View all</Link>
+        <h2 className="font-display text-2xl font-bold">{title}</h2>
+        <Link href={href} className="text-sm font-semibold text-gold-ink">View all →</Link>
       </div>
       <div className="mt-4 flex md:grid md:grid-cols-4 gap-4 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 snap-x">
         {products.map((p) => (

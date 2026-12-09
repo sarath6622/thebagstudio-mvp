@@ -16,7 +16,7 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
   });
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-2xl md:text-3xl font-semibold">Orders</h1>
+      <h1 className="font-display text-2xl md:text-3xl font-bold">Orders</h1>
       <div className="flex gap-2 overflow-x-auto no-scrollbar">
         <Link href="/admin/orders" className={`chip ${!status ? "bg-ink text-cream border-ink" : ""}`}>All</Link>
         {Object.entries(ORDER_STATUS_LABEL).map(([k, v]) => (

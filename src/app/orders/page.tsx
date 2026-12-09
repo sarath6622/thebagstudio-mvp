@@ -17,7 +17,7 @@ export default async function OrdersPage() {
   });
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 md:py-10">
-      <h1 className="font-display text-2xl md:text-3xl font-semibold">Your orders</h1>
+      <h1 className="font-display text-2xl md:text-3xl font-bold">Your orders</h1>
       {orders.length === 0 ? (
         <div className="card p-10 mt-6 text-center">
           <Package className="size-8 mx-auto text-brand" />

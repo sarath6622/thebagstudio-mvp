@@ -16,7 +16,7 @@ export default async function CommunityPage() {
   });
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:py-10">
-      <h1 className="font-display text-2xl md:text-4xl font-semibold">#CarriedWithTBS</h1>
+      <h1 className="font-display text-2xl md:text-4xl font-bold">#CarriedWithTBS</h1>
       <p className="text-muted mt-1 max-w-xl">
         How our community carries their bags and bottles. Bought something? Share a photo in your review and it&apos;ll show up here.
       </p>

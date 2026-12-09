@@ -13,7 +13,7 @@ const SECTIONS = [
 export default function ReleasesPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 md:py-12">
-      <h1 className="font-display text-3xl md:text-4xl font-semibold">Releases</h1>
+      <h1 className="font-display text-3xl md:text-4xl font-bold">Releases</h1>
       <p className="text-muted mt-1">What&apos;s new in The Bag Studio, and what changed in each version.</p>
 
       <ol className="mt-8 relative border-l border-line ml-2 space-y-10">
@@ -27,7 +27,7 @@ export default function ReleasesPage() {
                 {new Date(r.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
               </time>
             </div>
-            <h2 className="font-display text-2xl font-semibold mt-2">{r.title}</h2>
+            <h2 className="font-display text-2xl font-bold mt-2">{r.title}</h2>
             {r.summary && <p className="text-sm text-ink/80 mt-1">{r.summary}</p>}
             <div className="mt-4 space-y-4">
               {SECTIONS.map(({ key, label, dot }) => {

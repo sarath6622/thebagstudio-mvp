@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CreditCard, Landmark, Smartphone, Banknote, ShieldCheck, FlaskConical } from "lucide-react";
 import { completePayment } from "@/actions/orders";
 import { cn } from "@/lib/utils";
+import { CheckoutSteps } from "./CheckoutSteps";
 
 const METHODS = [
   { id: "UPI", label: "UPI", hint: "GPay, PhonePe, Paytm", icon: Smartphone },
@@ -30,14 +31,15 @@ export function DummyGateway({ orderId, orderNumber, amount, failed }: { orderId
 
   return (
     <div className="mx-auto max-w-md px-4 py-6 md:py-12">
+      <div className="mb-4"><CheckoutSteps step={3} /></div>
       <div className="rounded-xl border border-dashed border-accent bg-accent/10 px-4 py-2.5 text-xs flex items-center gap-2">
         <FlaskConical className="size-4 shrink-0" />
         Test payment gateway — no real money is charged.
       </div>
       <div className="card mt-4 overflow-hidden">
-        <div className="bg-ink text-cream px-5 py-4">
-          <p className="text-xs text-cream/70">Paying The Bag Studio · Order {orderNumber}</p>
-          <p className="text-3xl font-semibold mt-1">{amount}</p>
+        <div className="bg-navy text-white px-5 py-4">
+          <p className="text-xs text-white/70">Paying The Bag Studio · Order {orderNumber}</p>
+          <p className="font-display text-3xl font-bold mt-1 text-gold-light">{amount}</p>
         </div>
         <div className="p-5 space-y-2">
           <p className="text-sm font-semibold mb-2">Choose a payment method</p>

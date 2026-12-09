@@ -16,7 +16,7 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl md:text-3xl font-semibold">Products</h1>
+        <h1 className="font-display text-2xl md:text-3xl font-bold">Products</h1>
         <Link href="/admin/products/new" className="btn-primary h-10">+ Add product</Link>
       </div>
       <form>

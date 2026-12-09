@@ -1,12 +1,11 @@
 import Link from "next/link";
 
-export function Logo({ className = "" }: { className?: string }) {
+/** Gold TBS wordmark (cut from the brand banner). Always place it on a navy surface. */
+export function Logo({ className = "h-9 md:h-11" }: { className?: string }) {
   return (
-    <Link href="/" className={`flex items-center gap-2 shrink-0 ${className}`} aria-label="The Bag Studio home">
-      <span className="grid place-items-center size-8 rounded-lg bg-brand text-cream font-display text-lg leading-none">b</span>
-      <span className="font-display text-lg sm:text-xl font-semibold tracking-tight leading-none">
-        The Bag Studio
-      </span>
+    <Link href="/" className="shrink-0 inline-flex items-center" aria-label="The Bag Studio home">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/logo.webp" alt="The Bag Studio" width={640} height={181} className={`w-auto ${className}`} />
     </Link>
   );
 }

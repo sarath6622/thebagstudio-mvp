@@ -26,7 +26,7 @@ export default async function AdminDashboard() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl md:text-3xl font-semibold">Dashboard</h1>
+        <h1 className="font-display text-2xl md:text-3xl font-bold">Dashboard</h1>
         <Link href="/admin/products/new" className="btn-primary h-10">+ Add product</Link>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">

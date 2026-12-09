@@ -46,7 +46,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ kind: stri
   const hex = /^[0-9a-fA-F]{6}$/.test(color.replace(".svg", "")) ? `#${color.replace(".svg", "")}` : "#8b5e3c";
   const draw = shapes[kind] ?? shapes.tote;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
-  <rect width="400" height="400" fill="#f4efe8"/>
+  <rect width="400" height="400" fill="#eef1f5"/>
   <ellipse cx="200" cy="368" rx="120" ry="12" fill="#000" opacity=".08"/>
   ${draw(hex)}
 </svg>`;

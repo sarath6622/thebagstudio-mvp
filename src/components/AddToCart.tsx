@@ -19,7 +19,7 @@ export function AddToCart({ productId, stock, price }: { productId: string; stoc
       setError("");
       const res = await addToCart(productId, qty);
       if (!res.ok) return setError(res.error ?? "Could not add to cart");
-      if (thenCheckout) router.push("/cart");
+      if (thenCheckout) router.push("/checkout");
       else {
         setAdded(true);
         setTimeout(() => setAdded(false), 2500);
@@ -28,12 +28,13 @@ export function AddToCart({ productId, stock, price }: { productId: string; stoc
 
   if (stock < 1) return <button disabled className="btn-outline w-full mt-5 h-12">Out of stock</button>;
 
+
   const buttons = (
     <>
-      <button onClick={() => add(false)} disabled={pending} className="btn-accent flex-1 h-12">
+      <button onClick={() => add(false)} disabled={pending} className="btn-outline border-navy text-navy flex-1 h-12">
         {added ? <><Check className="size-4" /> Added</> : "Add to cart"}
       </button>
-      <button onClick={() => add(true)} disabled={pending} className="btn-primary flex-1 h-12">
+      <button onClick={() => add(true)} disabled={pending} className="btn-accent flex-1 h-12">
         Buy now
       </button>
     </>
@@ -43,12 +44,12 @@ export function AddToCart({ productId, stock, price }: { productId: string; stoc
     <div className="mt-5">
       <div className="flex items-center gap-3">
         <span className="text-sm font-medium">Quantity</span>
-        <div className="inline-flex items-center rounded-full border border-line bg-white">
-          <button className="p-2.5 disabled:opacity-30" disabled={qty <= 1} onClick={() => setQty(qty - 1)} aria-label="Decrease">
+        <div className="inline-flex items-center rounded-xl border border-line bg-white">
+          <button className="stepper-btn" disabled={qty <= 1} onClick={() => setQty(qty - 1)} aria-label="Decrease">
             <Minus className="size-4" />
           </button>
           <span className="w-8 text-center font-semibold tabular-nums">{qty}</span>
-          <button className="p-2.5 disabled:opacity-30" disabled={qty >= max} onClick={() => setQty(qty + 1)} aria-label="Increase">
+          <button className="stepper-btn" disabled={qty >= max} onClick={() => setQty(qty + 1)} aria-label="Increase">
             <Plus className="size-4" />
           </button>
         </div>
@@ -57,12 +58,12 @@ export function AddToCart({ productId, stock, price }: { productId: string; stoc
       <div className="hidden md:flex gap-3 mt-4">{buttons}</div>
       {/* Sticky purchase bar on mobile, above the bottom nav */}
       <div
-        className="md:hidden fixed inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-line px-4 py-2.5 flex gap-2 items-center"
+        className="md:hidden fixed inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-line shadow-[0_-4px_16px_rgba(14,35,64,.06)] px-3 py-2.5 flex gap-2 items-center"
         style={{ bottom: "calc(4rem + env(safe-area-inset-bottom))" }}
       >
         <div className="pr-1">
           <p className="text-[11px] text-muted leading-none">Total</p>
-          <p className="font-semibold">{formatINR(price * qty)}</p>
+          <p className="font-bold text-navy">{formatINR(price * qty)}</p>
         </div>
         {buttons}
       </div>

@@ -5,6 +5,7 @@ import { getCartLines } from "@/lib/cart";
 import { getSession } from "@/lib/auth";
 import { formatINR, shippingFor, FREE_SHIPPING_ABOVE } from "@/lib/money";
 import { CartQty } from "@/components/CartQty";
+import { CheckoutSteps } from "@/components/CheckoutSteps";
 
 export const metadata: Metadata = { title: "Cart" };
 
@@ -16,7 +17,7 @@ export default async function CartPage() {
         <div className="mx-auto grid place-items-center size-16 rounded-full bg-sand">
           <ShoppingBag className="size-7 text-brand" />
         </div>
-        <h1 className="font-display text-2xl font-semibold mt-4">Your cart is empty</h1>
+        <h1 className="font-display text-2xl font-bold mt-4">Your cart is empty</h1>
         <p className="text-muted text-sm mt-1">Find something you&apos;ll love carrying.</p>
         <Link href="/products" className="btn-primary mt-6">Start shopping</Link>
       </div>
@@ -30,7 +31,8 @@ export default async function CartPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:py-10">
-      <h1 className="font-display text-2xl md:text-3xl font-semibold">Shopping cart</h1>
+      <CheckoutSteps step={1} />
+      <h1 className="font-display text-2xl md:text-3xl font-bold mt-4">Shopping cart</h1>
       <div className="mt-6 md:grid md:grid-cols-[1fr_22rem] md:gap-8 md:items-start">
         <ul className="card divide-y divide-line">
           {lines.map(({ product: p, quantity }) => (
@@ -62,7 +64,7 @@ export default async function CartPage() {
           ) : (
             <p className="rounded-xl bg-success/10 text-success px-3 py-2 text-xs font-medium">Your order qualifies for free delivery.</p>
           )}
-          <div className="flex justify-between"><span>Subtotal ({count} items)</span><span>{formatINR(subtotal)}</span></div>
+          <div className="flex justify-between"><span>Subtotal ({count} {count === 1 ? "item" : "items"})</span><span>{formatINR(subtotal)}</span></div>
           <div className="flex justify-between"><span>Delivery</span><span>{shipping ? formatINR(shipping) : "FREE"}</span></div>
           <div className="flex justify-between text-base font-semibold border-t border-line pt-3">
             <span>Total</span><span>{formatINR(subtotal + shipping)}</span>
@@ -71,14 +73,14 @@ export default async function CartPage() {
         </aside>
       </div>
       <div
-        className="md:hidden fixed inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-line px-4 py-2.5 flex items-center gap-3"
+        className="md:hidden fixed inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-line shadow-[0_-4px_16px_rgba(14,35,64,.06)] px-4 py-2.5 flex items-center gap-3"
         style={{ bottom: "calc(4rem + env(safe-area-inset-bottom))" }}
       >
         <div>
           <p className="text-[11px] text-muted leading-none">Total</p>
-          <p className="font-semibold">{formatINR(subtotal + shipping)}</p>
+          <p className="font-bold text-navy">{formatINR(subtotal + shipping)}</p>
         </div>
-        <Link href={checkoutHref} className="btn-accent flex-1 h-12">Checkout ({count})</Link>
+        <Link href={checkoutHref} className="btn-accent flex-1 h-12">Checkout ({count} {count === 1 ? "item" : "items"})</Link>
       </div>
       <div className="md:hidden h-16" />
     </div>

@@ -90,7 +90,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
 
         <div className="px-4 md:px-0 pt-4 md:pt-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-brand">{product.brand}</p>
-          <h1 className="font-display text-2xl md:text-4xl font-semibold leading-tight mt-1">{product.name}</h1>
+          <h1 className="font-display text-2xl md:text-4xl font-bold leading-tight mt-1">{product.name}</h1>
           {totalReviews > 0 && (
             <a href="#reviews" className="mt-2 inline-flex items-center gap-2 text-sm">
               <span className="font-semibold">{product.ratingAvg.toFixed(1)}</span>
@@ -138,7 +138,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       {/* Reviews */}
       <section id="reviews" className="px-4 md:px-0 mt-12 scroll-mt-20 md:grid md:grid-cols-[18rem_1fr] md:gap-12">
         <div>
-          <h2 className="font-display text-2xl font-semibold">Customer reviews</h2>
+          <h2 className="font-display text-2xl font-bold">Customer reviews</h2>
           <div className="mt-3 flex items-center gap-2">
             <Stars value={product.ratingAvg} size={18} />
             <span className="font-semibold">{totalReviews ? `${product.ratingAvg.toFixed(1)} out of 5` : "No reviews yet"}</span>
@@ -237,7 +237,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
 
       {related.length > 0 && (
         <section className="px-4 md:px-0 mt-14">
-          <h2 className="font-display text-2xl font-semibold">You may also like</h2>
+          <h2 className="font-display text-2xl font-bold">You may also like</h2>
           <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4">
             {related.map((p) => (
               <ProductCard key={p.id} product={p} />
