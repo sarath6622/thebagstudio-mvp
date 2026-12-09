@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/auth";
 import { saveImages } from "@/lib/uploads";
-import { refreshRating } from "@/lib/catalog";
+import { hasBought, refreshRating } from "@/lib/catalog";
 
 const schema = z.object({
   productId: z.string().min(1),
@@ -32,16 +32,16 @@ export async function submitReview(_: ReviewState, form: FormData): Promise<Revi
   const product = await db.product.findUnique({ where: { id: productId } });
   if (!product) return { error: "Product not found" };
 
+  // Only customers who bought this product may review it (keeps reviews credible, blocks spam).
+  if (!(await hasBought(user.id, productId)))
+    return { error: "Only customers who have bought this product can review it." };
+
   let photos: string[] = [];
   try {
     photos = await saveImages(form.getAll("photos") as File[], 5);
   } catch (e) {
     return { error: (e as Error).message };
   }
-
-  const verified = !!(await db.orderItem.findFirst({
-    where: { productId, order: { userId: user.id, status: { in: ["PAID", "SHIPPED", "DELIVERED"] } } },
-  }));
 
   const existing = await db.review.findUnique({ where: { productId_userId: { productId, userId: user.id } } });
   if (existing) {
@@ -51,14 +51,14 @@ export async function submitReview(_: ReviewState, form: FormData): Promise<Revi
         rating,
         title,
         body,
-        verified,
+        verified: true,
         createdAt: new Date(),
         ...(photos.length ? { photos: { deleteMany: {}, create: photos.map((url) => ({ url })) } } : {}),
       },
     });
   } else {
     await db.review.create({
-      data: { productId, userId: user.id, rating, title, body, verified, photos: { create: photos.map((url) => ({ url })) } },
+      data: { productId, userId: user.id, rating, title, body, verified: true, photos: { create: photos.map((url) => ({ url })) } },
     });
   }
   await refreshRating(productId);

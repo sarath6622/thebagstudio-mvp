@@ -9,6 +9,7 @@ import { AddToCart } from "@/components/AddToCart";
 import { Price } from "@/components/Price";
 import { Stars } from "@/components/Stars";
 import { ReviewForm } from "@/components/ReviewForm";
+import { hasBought } from "@/lib/catalog";
 import { ProductCard } from "@/components/ProductCard";
 import { PhotoLightbox } from "@/components/PhotoLightbox";
 import { FREE_SHIPPING_ABOVE, formatINR } from "@/lib/money";
@@ -38,7 +39,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const user = await getUser();
   const starFilter = Number(stars) || undefined;
 
-  const [reviews, histogram, allPhotos, myReview, related] = await Promise.all([
+  const [reviews, histogram, allPhotos, myReview, related, bought] = await Promise.all([
     db.review.findMany({
       where: {
         productId: product.id,
@@ -62,6 +63,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } },
       take: 4,
     }),
+    user ? hasBought(user.id, product.id) : false,
   ]);
 
   // Fill "You may also like" to a full row: same category first, then the rest of the shop's best-rated.
@@ -196,7 +198,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
             <div className="card p-5 lg:col-start-1 lg:row-start-2 order-last lg:order-none">
               <h3 className="font-semibold">{myReview ? "Update your review" : "Review this product"}</h3>
               <p className="text-sm text-muted mt-1">Share your thoughts and photos with other customers.</p>
-              <ReviewForm productId={product.id} loggedIn={!!user} existing={myReview} slug={slug} />
+              <ReviewForm productId={product.id} loggedIn={!!user} canReview={bought} existing={myReview} slug={slug} />
             </div>
 
           <div className="min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2">

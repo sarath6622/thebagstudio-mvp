@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
+import { REVENUE_STATUSES } from "./utils";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -153,4 +154,12 @@ export async function refreshRating(productId: string) {
     where: { id: productId },
     data: { ratingAvg: Math.round((agg._avg.rating ?? 0) * 10) / 10, ratingCount: agg._count._all },
   });
+}
+
+/** True if the user has a paid/shipped/delivered order containing this product. */
+export async function hasBought(userId: string, productId: string) {
+  return !!(await db.orderItem.findFirst({
+    where: { productId, order: { userId, status: { in: REVENUE_STATUSES } } },
+    select: { id: true },
+  }));
 }

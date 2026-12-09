@@ -2,19 +2,33 @@
 
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Camera, Star, X } from "lucide-react";
+import { BadgeCheck, Camera, Star, X } from "lucide-react";
 import { submitReview, type ReviewState } from "@/actions/reviews";
 import { cn } from "@/lib/utils";
 import { compressImages } from "@/lib/compress-image";
 
 type Existing = { rating: number; title: string | null; body: string } | null;
 
-export function ReviewForm({ productId, loggedIn, existing, slug }: { productId: string; loggedIn: boolean; existing: Existing; slug: string }) {
+export function ReviewForm({
+  productId,
+  loggedIn,
+  canReview,
+  existing,
+  slug,
+}: {
+  productId: string;
+  loggedIn: boolean;
+  /** Only customers who bought this product may review it. */
+  canReview: boolean;
+  existing: Existing;
+  slug: string;
+}) {
   const [state, action, pending] = useActionState<ReviewState, FormData>(submitReview, {});
   const [rating, setRating] = useState(existing?.rating ?? 0);
   const [hover, setHover] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
   const [open, setOpen] = useState(false);
+  const [needRating, setNeedRating] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => previews.forEach(URL.revokeObjectURL), [previews]);
@@ -41,6 +55,14 @@ export function ReviewForm({ productId, loggedIn, existing, slug }: { productId:
       </Link>
     );
 
+  if (!canReview)
+    return (
+      <p className="mt-4 flex items-start gap-2 rounded-xl bg-cream px-3.5 py-3 text-sm">
+        <BadgeCheck className="size-4 shrink-0 mt-0.5 text-success" />
+        <span>Only customers who bought this product can review it. Once your order is confirmed, you can share your review here.</span>
+      </p>
+    );
+
   if (!open)
     return (
       <>
@@ -52,18 +74,31 @@ export function ReviewForm({ productId, loggedIn, existing, slug }: { productId:
     );
 
   return (
-    <form action={action} className="mt-4 space-y-4">
+    <form
+      action={action}
+      onSubmit={(e) => {
+        if (!rating) {
+          e.preventDefault();
+          setNeedRating(true);
+        }
+      }}
+      className="mt-4 space-y-4"
+    >
       <input type="hidden" name="productId" value={productId} />
       <input type="hidden" name="rating" value={rating} />
       <div>
         <span className="label">Overall rating</span>
         <div className="flex gap-1" onMouseLeave={() => setHover(0)}>
           {[1, 2, 3, 4, 5].map((i) => (
-            <button type="button" key={i} onClick={() => setRating(i)} onMouseEnter={() => setHover(i)} aria-label={`${i} stars`} className="p-0.5">
+            <button type="button" key={i} onClick={() => {
+                setRating(i);
+                setNeedRating(false);
+              }} onMouseEnter={() => setHover(i)} aria-label={`${i} stars`} className="p-0.5">
               <Star className={cn("size-8 text-accent", (hover || rating) >= i && "fill-accent")} strokeWidth={1.5} />
             </button>
           ))}
         </div>
+        {needRating && <p className="text-sm text-red-700 mt-1">Pick a star rating</p>}
       </div>
       <div>
         <label className="label" htmlFor="title">Headline</label>
@@ -121,8 +156,8 @@ export function ReviewForm({ productId, loggedIn, existing, slug }: { productId:
       </div>
       {state.error && <p className="text-sm text-red-700">{state.error}</p>}
       <div className="flex gap-2">
-        <button type="button" className="btn-outline flex-1" onClick={() => setOpen(false)}>Cancel</button>
-        <button disabled={pending || !rating} className="btn-primary flex-1">{pending ? "Submitting…" : "Submit review"}</button>
+        <button type="button" className="btn-outline px-4" onClick={() => setOpen(false)}>Cancel</button>
+        <button disabled={pending} className="btn-primary flex-1 whitespace-nowrap">{pending ? "Submitting…" : "Submit review"}</button>
       </div>
     </form>
   );

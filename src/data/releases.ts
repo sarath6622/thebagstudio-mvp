@@ -16,6 +16,23 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.5.1",
+    date: "2026-12-09",
+    title: "Reviews only from real buyers, and a cleaner checkout",
+    added: [
+      "Type your PIN code at checkout and the city and state fill in by themselves (from India Post's PIN code directory). A city you typed yourself is never overwritten, and if a PIN isn't found you can still fill both in by hand",
+    ],
+    changed: [
+      "Redesigned the delivery details page at checkout. The form is split into Contact and Delivery address sections, and the mobile number has a +91 prefix. On a computer, PIN code, city and state sit on one row",
+      "On a computer, the order summary and the Continue to payment button stay beside the form while you scroll. On phones, the summary folds away at the top and a pay bar with the total stays at the bottom of the screen",
+      "Checkout now shows how much more to add for free delivery, and reminds shoppers about secure payment, cash on delivery and 7-day returns",
+      "Only customers who have bought a product (order confirmed, shipped or delivered) can write a review for it. Everyone else sees a note saying reviews open after purchase, so every review on the shop comes from a real order",
+    ],
+    fixed: [
+      "The \"Submit review\" button no longer looks greyed out or splits onto two lines on phones. If you forget to pick stars, it now tells you to pick a rating",
+    ],
+  },
+  {
     version: "0.5.0",
     date: "2026-12-09",
     title: "New admin panel: sidebar, tables, filters and charts",
