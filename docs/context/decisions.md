@@ -58,3 +58,6 @@ The user created Neon themselves and put the pooled URL in `.env` as `NEON_DATAB
 
 **D-019 · MSG91 key variable named `MSG91_API_KEY`** (2026-12-09)
 Matches the name the user chose; `MSG91_AUTH_KEY` is still accepted as a fallback.
+
+**D-020 · Live site seeded with the sample catalog, without reviews** (2026-12-09)
+The client demo needs a browsable store, and adding 21 products by hand wasn't practical. Production was seeded with `SEED_REVIEWS=false` (`prisma/seed.ts`), so there are no made-up reviewers or reviews that visitors could mistake for real customer feedback. Placeholder SVG images are used. Replace them with the client's real catalog after approval. Note that re-running the seed wipes products, orders and reviews.
