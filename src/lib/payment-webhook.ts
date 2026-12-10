@@ -1,5 +1,8 @@
 import "server-only";
+import { revalidatePath } from "next/cache";
 import { db } from "./db";
+import { formatINR } from "./money";
+import { logOrderEvent } from "./order-events";
 import { markOrderPaid } from "./mark-paid";
 import { recordPaymentFailure } from "./payment-failure";
 import type { NormalizedEvent } from "./payments";
@@ -45,18 +48,41 @@ export async function handlePaymentEvent(provider: string, event: NormalizedEven
       return recorded ? "failure recorded" : "order not awaiting payment";
     }
 
-    // Refunds are sent from the admin with P1.4; these move our Refund row on. A refund made directly in the
-    // Razorpay dashboard has no row here: logged for the shop to look at.
+    // Settles a refund the store sent (D-057). Found by the gateway's refund id, or by our row id in its notes
+    // (when the answer to sending it was lost). A refund made in the Razorpay dashboard has no row: logged.
     case "refund.processed":
     case "refund.failed": {
       const r = event.refund;
       if (!r) return "no refund in event";
+      const row =
+        (await db.refund.findUnique({ where: { providerRefundId: r.providerRefundId }, include: { payment: { select: { orderId: true } } } })) ??
+        (r.ref ? await db.refund.findUnique({ where: { id: r.ref }, include: { payment: { select: { orderId: true } } } }) : null);
+      if (!row) {
+        console.warn(`[payments] ${provider} refund ${r.providerRefundId} (payment ${r.providerPaymentId}) wasn't made from the store`);
+        return "refund not made from the store";
+      }
+      // An earlier attempt of a refund that was retried as a new gateway refund: not this row's money.
+      if (row.providerRefundId && row.providerRefundId !== r.providerRefundId) return "earlier attempt of a retried refund";
       const status = event.type === "refund.processed" ? "processed" : "failed";
-      const res = await db.refund.updateMany({ where: { providerRefundId: r.providerRefundId, status: "pending" }, data: { status } });
-      if (res.count) return `refund ${status}`;
-      const known = await db.refund.count({ where: { providerRefundId: r.providerRefundId } });
-      if (!known) console.warn(`[payments] ${provider} refund ${r.providerRefundId} (payment ${r.providerPaymentId}) wasn't made from the store`);
-      return known ? "refund already updated" : "refund not made from the store";
+      const res = await db.refund.updateMany({
+        where: { id: row.id, status: "pending" },
+        data: {
+          status,
+          providerRefundId: r.providerRefundId,
+          processedAt: status === "processed" ? new Date() : null,
+          error: status === "failed" ? "The gateway couldn't process this refund." : null,
+        },
+      });
+      if (!res.count) return "refund already updated";
+      await logOrderEvent(db, row.payment.orderId, {
+        actor: "system",
+        message:
+          status === "processed"
+            ? `Refund of ${formatINR(row.amount)} processed (${r.providerRefundId}). It reaches the customer in 5–7 working days.`
+            : `Refund of ${formatINR(row.amount)} failed at the gateway (${r.providerRefundId}). Retry it from the Payment box.`,
+      });
+      revalidatePath(`/orders/${row.payment.orderId}`);
+      return `refund ${status}`;
     }
 
     default:

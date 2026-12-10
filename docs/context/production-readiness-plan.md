@@ -38,7 +38,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P1.1 | Razorpay order creation + Checkout on `/pay` (test mode) | Razorpay | ☑ 2026-12-10 · v0.8.0 · D-055 |
 | P1.2 | Server-side signature verification on return from checkout | Razorpay | ☑ 2026-12-10 · v0.8.0 · D-055 |
 | P1.3 | `/api/webhooks/razorpay`: signed, idempotent webhook | Razorpay | ☑ 2026-12-10 · v0.8.1 · D-056 (verified on QA) |
-| P1.4 | Refunds from the admin order page (+ auto-refund on oversell) | Razorpay | ☐ |
+| P1.4 | Refunds from the admin order page (+ auto-refund on oversell) | Razorpay | ☑ 2026-12-10 · v0.8.2 · D-057 |
 | P1.5 | Daily reconciliation job (our orders vs Razorpay payments) | Razorpay | ☐ |
 | P2.1 | Revocable, database-backed sessions | Auth & security | ☐ |
 | P2.2 | Admin: separate login with TOTP 2FA, short sessions, demotion works | Auth & security | ☐ |
@@ -211,6 +211,7 @@ The key secret never reaches the browser; only the key id does.
   row and sets `REFUND_PENDING`. The webhook sets `REFUNDED`. Cancelling a paid order offers a refund in the same step.
 - Auto-refund when a payment arrives for an order that can't be fulfilled (P0.2 edge case), plus an admin alert.
 - Show refund status on the customer's order page.
+- **Done 2026-12-10 (v0.8.2, D-057):** differs from the sketch: **no REFUND_PENDING / REFUNDED order statuses**. Refund state lives on Refund rows (an order can be partly refunded and still delivered), shown in the admin Payment box, the customer's order page and a dashboard alert. `src/lib/refunds.ts` (`sendRefund` with a claim + "already at the gateway?" check via `listRefunds` and our row id in the refund notes; `sendPendingRefunds`, `retryRefund`, `recordManualRefund`), `ledger.requestRefund` (partial amounts, row lock on the payment, automatic refunds once per payment), webhook `refund.processed/failed` settles rows (by refund id, or by our id in the notes). Admin cancel sends refunds after the transaction; `markOrderPaid`'s refuse-and-refund sends at once. Cash/hand-confirmed payments: "Record refund" / "Mark paid back". Migration `20261210220000_refund_sending` (`sentAt`, `processedAt`, `error`). Verified: 5 DB race tests (temporary) + Playwright against Razorpay test: partial ₹500 then the rest, cancel → auto refund, unknown payment → readable error + dashboard alert + Send now, signed refund webhooks (processed / repeat / failed / matched by notes / dashboard-made), cash refund, customer view at 390px.
 
 ### P1.5 Daily reconciliation
 - A cron job compares Razorpay payments from the last 48h against our `Payment` rows. It flags: paid at Razorpay but not PAID with

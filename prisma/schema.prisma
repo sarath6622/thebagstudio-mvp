@@ -235,6 +235,9 @@ model Refund {
   reason           String
   status           String // pending | processed | failed
   createdBy        String // "system" or the admin's user id
+  sentAt           DateTime? // when it was handed to the gateway (D-057); null = not sent yet (or sending failed and can be retried)
+  processedAt      DateTime? // when the money went back (gateway confirmed, or the shop recorded a cash/bank refund)
+  error            String? // last failure reason from the gateway
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

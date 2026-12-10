@@ -13,9 +13,11 @@ import { canTransition, isOrderStatus, transitionError } from "@/lib/order-state
 import { transitionOrder } from "@/lib/order-transition";
 import { OutOfStockError, holdStock, releaseStock } from "@/lib/stock";
 import { markOrderPaid } from "@/lib/mark-paid";
-import { syncLedgerForStatus } from "@/lib/ledger";
+import { RefundError, requestRefund, syncLedgerForStatus } from "@/lib/ledger";
+import { MANUAL_PROVIDERS, recordManualRefund, retryRefund, sendPendingRefunds, sendRefund } from "@/lib/refunds";
 
-export type FormState = { error?: string; ok?: boolean };
+/** `warning`: it worked, but something needs the admin's attention (shown, without undoing the change). */
+export type FormState = { error?: string; ok?: boolean; warning?: string };
 
 const rupees = z.coerce.number().min(0, "Price can't be negative");
 const productSchema = z.object({
@@ -192,6 +194,13 @@ export async function updateOrderStatus(orderId: string, status: string, paidNot
     if (e instanceof OutOfStockError) return { error: `Not enough stock of “${e.itemName}” to confirm this order.` };
     return { error: (e as Error).message };
   }
+  // Cancelled with online payments: send their refunds now (after the transaction, D-057).
+  if (status === "CANCELLED") {
+    const sent = await sendPendingRefunds(orderId);
+    revalidateOrder(orderId);
+    if (sent.errors.length) return { ok: true, warning: `Order cancelled, but a refund couldn't be sent: ${sent.errors[0]} Retry it from the Payment box.` };
+    return { ok: true };
+  }
   revalidateOrder(orderId);
   return { ok: true };
 }
@@ -281,16 +290,17 @@ export async function bulkOrderStatus(ids: string[], status: string, paidNote?: 
   const failed: string[] = [];
   for (const id of ids.slice(0, MAX_BULK)) {
     const res = await updateOrderStatus(id, status, paidNote);
-    if (res.error) {
+    if (res.error || res.warning) {
       const o = await db.order.findUnique({ where: { id }, select: { number: true } });
-      failed.push(`${o?.number ?? id}: ${res.error}`);
-    } else done++;
+      failed.push(`${o?.number ?? id}: ${res.error ?? res.warning}`);
+    }
+    if (!res.error) done++;
   }
   const label = ORDER_STATUS_LABEL[status] ?? status;
   return {
     ok: failed.length === 0,
-    message: `${done} ${done === 1 ? "order" : "orders"} marked ${label.toLowerCase()}${failed.length ? `, ${failed.length} skipped` : ""}.`,
-    error: failed.length ? `Some orders were skipped:\n${failed.slice(0, 8).join("\n")}` : undefined,
+    message: `${done} ${done === 1 ? "order" : "orders"} marked ${label.toLowerCase()}${failed.length ? `, ${failed.length} need a look` : ""}.`,
+    error: failed.length ? `Some orders need a look:\n${failed.slice(0, 8).join("\n")}` : undefined,
   };
 }
 
@@ -329,4 +339,64 @@ export async function bulkReviews(ids: string[], op: "show" | "hide" | "delete")
   for (const pid of new Set(reviews.map((r) => r.productId))) await refreshRating(pid);
   revalidatePath("/", "layout");
   return { ok: true, message: `${reviews.length} ${reviews.length === 1 ? "review" : "reviews"} ${op === "delete" ? "deleted" : op === "hide" ? "hidden" : "shown"}.` };
+}
+
+// ── Refunds (D-057) ──────────────────────────────────────────────────────────
+
+const refundSchema = z.object({
+  // Rupees as typed (e.g. "499" or "499.50"); stored in paise.
+  amount: z.string().trim().regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter the amount in rupees, e.g. 499 or 499.50"),
+  reason: z.string().trim().min(3, "Add a reason (the customer may see it)").max(200),
+});
+
+/**
+ * Refund all or part of a payment. Online payments go back through the gateway right away; cash and
+ * hand-confirmed payments are recorded as paid back by the shop (it hands the money back itself).
+ */
+export async function refundPayment(paymentId: string, _: FormState, form: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const parsed = refundSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const amount = Math.round(Number(parsed.data.amount) * 100);
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { orderId: true, provider: true } });
+  if (!payment) return { error: "Payment not found." };
+  let refund;
+  try {
+    refund = await requestRefund(db, { paymentId, orderId: payment.orderId, reason: parsed.data.reason, createdBy: admin.id, actor: "admin", amount });
+  } catch (e) {
+    if (e instanceof RefundError) return { error: e.message };
+    throw e;
+  }
+  if (!refund) return { error: "Nothing left to refund on this payment." };
+  const res = MANUAL_PROVIDERS.includes(payment.provider) ? await recordManualRefund(refund.id, parsed.data.reason) : await sendRefund(refund.id);
+  revalidateOrder(payment.orderId);
+  if (!res.ok) return { ok: true, warning: `Refund recorded but not sent: ${res.error} Retry it from the Payment box.` };
+  return { ok: true };
+}
+
+/** Send a refund that hasn't gone out yet, or try a failed one again. */
+export async function retryRefundAction(refundId: string): Promise<FormState> {
+  await requireAdmin();
+  const r = await db.refund.findUnique({ where: { id: refundId }, select: { payment: { select: { orderId: true } } } });
+  if (!r) return { error: "Refund not found." };
+  const res = await retryRefund(refundId);
+  revalidateOrder(r.payment.orderId);
+  return res.ok ? { ok: true } : { error: res.error };
+}
+
+/** A refund of cash / hand-confirmed money that the shop has now paid back itself. */
+export async function markRefundPaidBack(refundId: string, note: string): Promise<FormState> {
+  await requireAdmin();
+  const text = note.trim().slice(0, 200);
+  if (text.length < 3) return { error: "Say how it was paid back, e.g. Cash at the shop · UPI ref 1234" };
+  const r = await db.refund.findUnique({ where: { id: refundId }, select: { payment: { select: { orderId: true } } } });
+  if (!r) return { error: "Refund not found." };
+  try {
+    await recordManualRefund(refundId, text);
+  } catch (e) {
+    if (e instanceof RefundError) return { error: e.message };
+    throw e;
+  }
+  revalidateOrder(r.payment.orderId);
+  return { ok: true };
 }

@@ -7,6 +7,7 @@ import { canTransition, isPaidStatus, transitionError } from "./order-state";
 import { OrderTransitionError, transitionOrder } from "./order-transition";
 import { OutOfStockError, holdStock } from "./stock";
 import { recordGatewayPayment, requestRefund } from "./ledger";
+import { sendPendingRefunds } from "./refunds";
 
 /**
  * The ONLY way an unpaid (or expired) order becomes PAID (D-051). Used by the payment page today, and by
@@ -99,11 +100,14 @@ export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResul
     return fail("bad_input", "This payment belongs to a different order.");
   }
 
-  /** The order can't take this gateway payment: refund it (logged once per payment) and report why. */
+  /** The order can't take this gateway payment: refund it at once (once per payment, D-057) and report why. */
   const refundAndFail = async (reason: Failure["reason"], why: string, message: string) => {
     if (payment) {
-      console.error(`[payments] refund needed on ${order.number} (${input.reference}): ${why}`);
+      console.error(`[payments] refunding ${input.reference} on ${order.number}: ${why}`);
       await requestRefund(db, { paymentId: payment.id, orderId, reason: why, createdBy: "system", actor: "system" });
+      const sent = await sendPendingRefunds(orderId);
+      // Not sent: it stays on the admin dashboard's "Refunds to check" list.
+      if (sent.errors.length) console.error(`[payments] refund on ${order.number} not sent: ${sent.errors.join("; ")}`);
     }
     return fail(reason, message);
   };
@@ -157,7 +161,6 @@ export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResul
   } catch (e) {
     if (e instanceof OutOfStockError) {
       if (source === "admin") return fail("out_of_stock", `Not enough stock of “${e.itemName}” to confirm this order.`);
-      // TODO(P1.4): the pending refund is sent to the gateway automatically.
       return refundAndFail("out_of_stock", `“${e.itemName}” sold out before the payment arrived`, e.message);
     }
     if (e instanceof OrderTransitionError) {

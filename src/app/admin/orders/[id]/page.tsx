@@ -8,7 +8,9 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { OrderStatusSelect } from "@/components/admin/OrderStatusSelect";
 import { ShippingForm } from "@/components/admin/ShippingForm";
 import { AdminNoteForm } from "@/components/admin/AdminNoteForm";
-import { orderLedger } from "@/lib/ledger";
+import { orderLedger, refundable } from "@/lib/ledger";
+import { MANUAL_PROVIDERS } from "@/lib/refunds";
+import { RefundForm, RefundRowAction } from "@/components/admin/RefundControls";
 
 export const metadata = { title: "Order" };
 
@@ -18,7 +20,14 @@ const short = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "s
 const PAY_LABEL: Record<string, string> = { UPI: "UPI", CARD: "Card", NETBANKING: "Net banking", COD: "Cash on delivery" };
 const PAYMENT_KIND: Record<string, string> = { dummy: "Online (test gateway)", razorpay: "Online (Razorpay)", cod: "Cash on delivery", manual: "Confirmed by the shop" };
 const PAYMENT_STATUS: Record<string, string> = { captured: "Received", pending: "To collect on delivery", voided: "Not collected (cancelled)" };
-const REFUND_STATUS: Record<string, string> = { pending: "to send", processed: "sent", failed: "failed" };
+/** One refund row's state for the shop (D-057): what happened, whether it needs them, and what they can do. */
+function refundState(r: { status: string; sentAt: Date | null; providerRefundId: string | null; processedAt: Date | null }, manual: boolean) {
+  if (r.status === "processed") return { label: `Refunded${r.processedAt ? ` ${short(r.processedAt)}` : ""}`, tone: "text-muted", action: null };
+  if (r.status === "failed") return { label: "Refund failed", tone: "text-red-700 font-medium", action: "retry" as const };
+  if (manual) return { label: "To pay back by hand", tone: "text-amber-700 font-medium", action: "paidBack" as const };
+  if (!r.sentAt && !r.providerRefundId) return { label: "Refund not sent", tone: "text-amber-700 font-medium", action: "send" as const };
+  return { label: "Refund processing", tone: "text-amber-700", action: null };
+}
 const STEP_OF: Record<string, number> = { PENDING_PAYMENT: 0, PAYMENT_FAILED: 0, PAID: 1, SHIPPED: 2, DELIVERED: 3, CANCELLED: -1, EXPIRED: -1 };
 
 /**
@@ -238,17 +247,26 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
                         <span className="tabular-nums font-medium whitespace-nowrap">{formatINR(p.amount)}</span>
                       </div>
                       <p className="text-muted">{PAYMENT_STATUS[p.status] ?? p.status}{p.note ? ` · ${p.note}` : ""}</p>
-                      {p.refunds.map((r) => (
-                        <div key={r.id} className="flex items-baseline justify-between gap-2 pl-3 border-l-2 border-line">
-                          <span className={r.status === "pending" ? "text-amber-700 font-medium" : r.status === "failed" ? "text-red-700 font-medium" : "text-muted"}>
-                            Refund {REFUND_STATUS[r.status] ?? r.status} · {r.reason}
-                          </span>
-                          <span className="tabular-nums whitespace-nowrap">−{formatINR(r.amount)}</span>
-                        </div>
-                      ))}
+                      {p.refunds.map((r) => {
+                        const s = refundState(r, MANUAL_PROVIDERS.includes(p.provider));
+                        return (
+                          <div key={r.id} className="pl-3 border-l-2 border-line space-y-0.5">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className={s.tone}>{s.label} · {r.reason}</span>
+                              <span className="tabular-nums whitespace-nowrap">−{formatINR(r.amount)}</span>
+                            </div>
+                            {r.error && r.status !== "processed" && <p className="text-red-700">{r.error}</p>}
+                            {r.providerRefundId && <p className="text-muted font-mono break-all">{r.providerRefundId}</p>}
+                            {s.action && <RefundRowAction refundId={r.id} kind={s.action} />}
+                          </div>
+                        );
+                      })}
+                      {p.status === "captured" && refundable(p) > 0 && (
+                        <RefundForm paymentId={p.id} max={refundable(p)} manual={MANUAL_PROVIDERS.includes(p.provider)} />
+                      )}
                     </li>
                   ))}
-                  {(ledger.refundPending > 0 || ledger.refunded > 0) && (
+                  {(ledger.refundPending > 0 || ledger.refunded > 0 || ledger.refundFailed > 0) && (
                     <li className="flex justify-between pt-1 border-t border-line font-medium">
                       <span>Kept after refunds</span>
                       <span className="tabular-nums">{formatINR(ledger.received - ledger.refunded - ledger.refundPending)}</span>

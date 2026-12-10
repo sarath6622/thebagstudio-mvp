@@ -6,6 +6,8 @@ import { ORDER_STATUS_LABEL } from "@/lib/utils";
 import { isPaidStatus, nextStatuses } from "@/lib/order-state";
 import { Select } from "@/components/ui/Select";
 
+export const CANCEL_PROMPT = "Cancel this order? Any stock it holds goes back on sale, and online payments are refunded to the customer.";
+
 export const PAID_NOTE_PROMPT = "How was this paid? This note is saved in the order history.\ne.g. Bank transfer, UTR 412345678901 · Cash at the shop";
 
 export function OrderStatusSelect({ orderId, status }: { orderId: string; status: string }) {
@@ -19,7 +21,7 @@ export function OrderStatusSelect({ orderId, status }: { orderId: string; status
       value={value}
       disabled={pending || locked}
       onChange={(next) => {
-        if (next === "CANCELLED" && !confirm("Cancel this order? Any stock it holds will be put back on sale.")) return;
+        if (next === "CANCELLED" && !confirm(CANCEL_PROMPT)) return;
         // Confirming an unpaid order by hand: record how it was paid (D-051).
         let note: string | undefined;
         if (next === "PAID" && !isPaidStatus(status)) {
@@ -32,7 +34,7 @@ export function OrderStatusSelect({ orderId, status }: { orderId: string; status
           if (res.error) {
             alert(res.error);
             setValue(status);
-          }
+          } else if (res.warning) alert(res.warning);
         });
       }}
       className="font-medium"

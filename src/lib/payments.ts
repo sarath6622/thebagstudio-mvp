@@ -48,6 +48,8 @@ export type NormalizedRefund = {
   /** paise */
   amount: number;
   status: "pending" | "processed" | "failed";
+  /** Our Refund row id, sent to the gateway in the refund's notes (matches a webhook or retry to our row). */
+  ref?: string;
 };
 
 export type NormalizedEvent = { eventId: string; type: string; payment?: NormalizedPayment; refund?: NormalizedRefund };
@@ -62,7 +64,10 @@ export interface PaymentGateway {
   verifyReturn(p: ReturnPayload): Promise<{ ok: true; payment: NormalizedPayment } | { ok: false; reason: string }>;
   parseWebhook(rawBody: string, headers: Headers): Promise<{ ok: true; event: NormalizedEvent } | { ok: false; reason: string }>;
   fetchPayment(providerPaymentId: string): Promise<NormalizedPayment | null>;
-  refund(providerPaymentId: string, amount: number, note: string): Promise<{ providerRefundId: string }>;
+  /** Send a refund (paise). `ref` is our Refund id, stored with the gateway so a retry or webhook can find it. */
+  refund(providerPaymentId: string, amount: number, opts: { reason: string; ref: string }): Promise<NormalizedRefund>;
+  /** Refunds the gateway has for a payment (used before sending, so a retry never refunds twice). */
+  listRefunds(providerPaymentId: string): Promise<NormalizedRefund[]>;
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -163,8 +168,13 @@ export class DummyGateway implements PaymentGateway {
     return hmac(this.secret, rawBody);
   }
 
-  async refund() {
-    return { providerRefundId: `drfnd_${randomBytes(8).toString("hex")}` };
+  /** Test money: refunds go through at once. Stateless, so it remembers none (listRefunds is empty). */
+  async refund(providerPaymentId: string, amount: number, opts: { reason: string; ref: string }): Promise<NormalizedRefund> {
+    return { providerRefundId: `drfnd_${randomBytes(8).toString("hex")}`, providerPaymentId, amount, status: "processed", ref: opts.ref };
+  }
+
+  async listRefunds(): Promise<NormalizedRefund[]> {
+    return [];
   }
 }
 

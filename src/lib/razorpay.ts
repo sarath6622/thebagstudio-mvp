@@ -22,13 +22,28 @@ type RzpPayment = {
   error_description?: string | null;
 };
 
-type RzpRefund = { id: string; payment_id: string; amount: number | string; status: NormalizedRefund["status"] };
+type RzpRefund = { id: string; payment_id: string; amount: number | string; status: NormalizedRefund["status"]; notes?: Record<string, unknown> | unknown[] };
+
+export function normalizeRazorpayRefund(r: RzpRefund): NormalizedRefund {
+  // Razorpay sends empty notes as [] rather than {}.
+  const ref = r.notes && !Array.isArray(r.notes) && typeof r.notes.refundId === "string" ? r.notes.refundId : undefined;
+  return { providerRefundId: r.id, providerPaymentId: r.payment_id, amount: Number(r.amount), status: r.status, ...(ref ? { ref } : {}) };
+}
 
 /** The SDK rejects with `{ statusCode, error: { code, description } }`, not an Error. */
 type RzpError = { statusCode?: number; error?: { code?: string; description?: string } };
+// Sometimes only `{ statusCode }` (e.g. 404 for an unknown payment).
+const STATUS_TEXT: Record<number, string> = {
+  400: "Razorpay rejected the request",
+  401: "Razorpay rejected the API keys",
+  404: "Razorpay doesn't recognise this payment",
+  429: "Razorpay is rate-limiting us; try again in a minute",
+};
 const describe = (e: unknown) => {
   const r = e as RzpError;
-  return r?.error?.description ? `Razorpay ${r.statusCode ?? ""}: ${r.error.description}` : e instanceof Error ? e.message : String(e);
+  if (r?.error?.description) return `${r.error.description} (Razorpay ${r.statusCode ?? "error"})`;
+  if (typeof r?.statusCode === "number") return `${STATUS_TEXT[r.statusCode] ?? (r.statusCode >= 500 ? "Razorpay is having trouble; try again shortly" : "Razorpay error")} (${r.statusCode}).`;
+  return e instanceof Error ? e.message : JSON.stringify(e);
 };
 
 const METHOD: Record<string, string> = { upi: "UPI", card: "CARD", netbanking: "NETBANKING", wallet: "WALLET", emi: "EMI", paylater: "PAYLATER" };
@@ -123,17 +138,27 @@ export class RazorpayGateway implements PaymentGateway {
         eventId,
         type: body.event,
         ...(entity?.id ? { payment: normalizeRazorpayPayment(entity) } : {}),
-        ...(r?.id ? { refund: { providerRefundId: r.id, providerPaymentId: r.payment_id, amount: Number(r.amount), status: r.status } } : {}),
+        ...(r?.id ? { refund: normalizeRazorpayRefund(r) } : {}),
       },
     };
   }
 
-  async refund(providerPaymentId: string, amount: number, note: string) {
+  /** Normal speed (5–7 working days, no extra fee). Our Refund id goes in the notes. */
+  async refund(providerPaymentId: string, amount: number, opts: { reason: string; ref: string }) {
     try {
-      const res = await this.api.payments.refund(providerPaymentId, { amount, notes: { reason: note.slice(0, 250) } });
-      return { providerRefundId: res.id };
+      const res = await this.api.payments.refund(providerPaymentId, { amount, speed: "normal", notes: { reason: opts.reason.slice(0, 250), refundId: opts.ref } });
+      return normalizeRazorpayRefund(res as unknown as RzpRefund);
     } catch (e) {
-      throw new Error(`Could not refund Razorpay payment ${providerPaymentId}. ${describe(e)}`);
+      throw new Error(`Razorpay refused the refund: ${describe(e)}`);
+    }
+  }
+
+  async listRefunds(providerPaymentId: string) {
+    try {
+      const res = await this.api.payments.fetchMultipleRefund(providerPaymentId, { count: 100 });
+      return (res.items as unknown as RzpRefund[]).map(normalizeRazorpayRefund);
+    } catch (e) {
+      throw new Error(`Couldn't check earlier refunds: ${describe(e)}`);
     }
   }
 }

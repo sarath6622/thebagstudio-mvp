@@ -46,25 +46,48 @@ export async function recordGatewayPayment(input: {
   }
 }
 
+/** A refund the shop asked for can't be made (shown to the admin as is). */
+export class RefundError extends Error {}
+
+/** Paise of this payment not yet refunded or on its way back (failed refunds don't count). */
+export const refundable = (p: { amount: number; refunds: { amount: number; status: string }[] }) =>
+  p.amount - p.refunds.filter((r) => r.status !== "failed").reduce((s, r) => s + r.amount, 0);
+
 /**
- * Ask for a payment to be refunded in full (P1.4 sends it to the gateway). At most one refund per payment:
- * if one exists already, nothing happens. Logs a "Refund …" line in the order history when it creates one.
- * Returns true if a refund was created.
+ * Record that (part of) a payment must go back to the customer (D-057). Creates a pending Refund row and a
+ * "Refund …" history line; sending it to the gateway is `sendRefund` (src/lib/refunds.ts), after the
+ * transaction. The payment row is locked meanwhile, so two refunds at once can't exceed what was paid.
+ * - No `amount` (automatic refunds: cancelled, wrong amount, paid twice, sold out): everything still
+ *   refundable, and at most once per payment (returns null if a refund already exists).
+ * - With `amount` (the shop's Refund button): any part of what's left; throws RefundError if it's too much.
  */
 export async function requestRefund(
   client: Client,
-  input: { paymentId: string; orderId: string; reason: string; createdBy: string; actor: "admin" | "system" },
+  input: { paymentId: string; orderId: string; reason: string; createdBy: string; actor: "admin" | "system"; amount?: number },
 ) {
-  const payment = await client.payment.findUniqueOrThrow({ where: { id: input.paymentId }, include: { refunds: true } });
-  if (payment.refunds.length) return false;
-  await client.refund.create({
-    data: { paymentId: payment.id, amount: payment.amount, reason: input.reason, status: "pending", createdBy: input.createdBy },
-  });
-  await logOrderEvent(client, input.orderId, {
-    actor: input.actor,
-    message: `Refund ${formatINR(payment.amount)} to the customer: ${input.reason}${payment.providerPaymentId ? ` (${payment.providerPaymentId})` : ""}.`,
-  });
-  return true;
+  const run = async (tx: Prisma.TransactionClient) => {
+    await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${input.paymentId} FOR UPDATE`;
+    const payment = await tx.payment.findUniqueOrThrow({ where: { id: input.paymentId }, include: { refunds: true } });
+    if (payment.status !== "captured") throw new RefundError("Only money that was received can be refunded.");
+    const left = refundable(payment);
+    let amount = input.amount;
+    if (amount === undefined) {
+      if (payment.refunds.some((r) => r.status !== "failed")) return null;
+      amount = left;
+    } else if (!Number.isInteger(amount) || amount <= 0 || amount > left) {
+      throw new RefundError(left > 0 ? `You can refund up to ${formatINR(left)} of this payment.` : "This payment has been fully refunded.");
+    }
+    if (amount <= 0) return null;
+    const refund = await tx.refund.create({
+      data: { paymentId: payment.id, amount, reason: input.reason, status: "pending", createdBy: input.createdBy },
+    });
+    await logOrderEvent(tx, input.orderId, {
+      actor: input.actor,
+      message: `Refund ${formatINR(amount)} to the customer: ${input.reason}${payment.providerPaymentId ? ` (${payment.providerPaymentId})` : ""}.`,
+    });
+    return refund;
+  };
+  return "$transaction" in client ? client.$transaction(run) : run(client);
 }
 
 /**
@@ -93,7 +116,8 @@ export async function orderLedger(orderId: string) {
   const refunds = payments.flatMap((p) => p.refunds);
   const refunded = refunds.filter((r) => r.status === "processed").reduce((s, r) => s + r.amount, 0);
   const refundPending = refunds.filter((r) => r.status === "pending").reduce((s, r) => s + r.amount, 0);
-  return { payments, received, toCollect, refunded, refundPending, net: received - refunded };
+  const refundFailed = refunds.filter((r) => r.status === "failed").reduce((s, r) => s + r.amount, 0);
+  return { payments, received, toCollect, refunded, refundPending, refundFailed, net: received - refunded };
 }
 
 /**

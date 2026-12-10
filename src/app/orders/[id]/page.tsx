@@ -18,9 +18,17 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const user = await requireUser(`/orders/${id}`);
   const order = await db.order.findFirst({
     where: { id, userId: user.id },
-    include: { items: { include: { product: true } } },
+    include: {
+      items: { include: { product: true } },
+      // Refunds the customer should know about (D-057). Failed ones show as still in progress: the shop retries them.
+      payments: { select: { provider: true, refunds: { select: { id: true, amount: true, status: true, processedAt: true, createdAt: true } } } },
+    },
   });
   if (!order) notFound();
+  const refunds = order.payments
+    .flatMap((p) => p.refunds.map((r) => ({ ...r, cash: p.provider === "cod" || p.provider === "manual" })))
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const day = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
   const stepIndex = STEPS.indexOf(order.status);
   const unpaid = ["PENDING_PAYMENT", "PAYMENT_FAILED"].includes(order.status);
 
@@ -143,6 +151,21 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           <div className="flex justify-between"><span>Delivery</span><span>{order.shipping ? formatINR(order.shipping) : "FREE"}</span></div>
           <div className="flex justify-between font-semibold"><span>Total</span><span>{formatINR(order.total)}</span></div>
           {order.paymentMethod && <p className="text-xs text-muted pt-1">Method: {order.paymentMethod}{order.paymentRef && order.paymentRef !== "COD" ? ` · Ref ${order.paymentRef}` : ""}</p>}
+          {refunds.map((r) => (
+            <div key={r.id} className="flex justify-between gap-3 pt-2 mt-1 border-t border-line">
+              <span>
+                {r.status === "processed" ? `Refunded${r.processedAt ? ` on ${day(r.processedAt)}` : ""}` : "Refund in progress"}
+                <span className="block text-xs text-muted">
+                  {r.cash
+                    ? r.status === "processed" ? "Paid back to you by the shop." : "The shop will pay this back to you."
+                    : r.status === "processed"
+                      ? "Back to your original payment method. Banks can take 5–7 working days to show it."
+                      : "Going back to your original payment method, usually within 5–7 working days."}
+                </span>
+              </span>
+              <span className="font-medium tabular-nums whitespace-nowrap">{formatINR(r.amount)}</span>
+            </div>
+          ))}
         </div>
       </div>
     </div>

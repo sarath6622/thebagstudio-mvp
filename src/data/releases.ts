@@ -16,6 +16,20 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.8.2",
+    date: "2026-12-10",
+    title: "Refunds",
+    summary: "Refund a customer from the order page: all of it or part of it, straight back to how they paid. Cancelling a paid order now refunds it automatically.",
+    added: [
+      "A \"Refund…\" button under each payment on the order page: choose the amount (full or part) and a reason. Online payments go back through Razorpay; for cash on delivery it records that you paid the customer back",
+      "Cancelling a paid order refunds the online payment straight away",
+      "Payments the shop can't accept (wrong amount, paid twice, sold out, already cancelled) are refunded automatically",
+      "Each refund shows whether it's processing, refunded, or failed. A failed one can be retried with one click",
+      "A red \"refunds need a look\" notice on the dashboard when a refund failed, wasn't sent, or is cash to pay back",
+      "Customers see their refunds on the order page, with when to expect the money",
+    ],
+  },
+  {
     version: "0.8.1",
     date: "2026-12-10",
     title: "Payments confirmed even if the customer closes the page",

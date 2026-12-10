@@ -27,7 +27,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const fromYmd = istYmd(start);
   const ordersLink = (extra: string) => `/admin/orders?from=${fromYmd}&to=${todayYmd}${extra}`;
 
-  const [orders, prev, newCustomers, prevCustomers, toShip, unpaid, outOfStock, lowStock, recent] = await Promise.all([
+  const [orders, prev, newCustomers, prevCustomers, toShip, unpaid, outOfStock, lowStock, recent, refundsToCheck] = await Promise.all([
     db.order.findMany({
       where: { createdAt: { gte: start, lt: end } },
       select: { total: true, status: true, paymentMethod: true, createdAt: true, items: { select: { productId: true, name: true, price: true, quantity: true, product: { select: { category: { select: { name: true } } } } } } },
@@ -40,6 +40,13 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     db.product.count({ where: { active: true, stock: 0 } }),
     db.product.findMany({ where: { active: true, stock: { lte: 5 } }, orderBy: { stock: "asc" }, take: 6, include: { images: { take: 1, orderBy: { sortOrder: "asc" } } } }),
     db.order.findMany({ orderBy: { createdAt: "desc" }, take: 7 }),
+    // Refunds needing the shop (D-057): failed, not sent, or cash to pay back by hand.
+    db.refund.findMany({
+      where: { OR: [{ status: "failed" }, { status: "pending", sentAt: null, providerRefundId: null }] },
+      orderBy: { createdAt: "asc" },
+      take: 20,
+      select: { id: true, amount: true, status: true, payment: { select: { order: { select: { id: true, number: true } } } } },
+    }),
   ]);
 
   const paid = orders.filter((o) => REVENUE_STATUSES.includes(o.status));
@@ -106,6 +113,22 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
           </>
         }
       />
+
+      {refundsToCheck.length > 0 && (
+        <div role="alert" className="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm">
+          <p className="font-semibold text-red-800 flex items-center gap-2">
+            <AlertTriangle className="size-4" /> {refundsToCheck.length} {refundsToCheck.length === 1 ? "refund needs" : "refunds need"} a look
+          </p>
+          <p className="text-red-800/80 mt-0.5">Failed, not sent yet, or cash to pay back. Open the order and use the Payment box.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {refundsToCheck.map((r) => (
+              <Link key={r.id} href={`/admin/orders/${r.payment.order.id}`} className="rounded-lg bg-white border border-red-200 px-2.5 h-8 inline-flex items-center gap-1.5 font-medium hover:border-red-400">
+                {r.payment.order.number} <span className="text-muted tabular-nums">{formatINR(r.amount)}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Needs attention */}
       <div className="grid sm:grid-cols-3 gap-3 mb-5">

@@ -22,7 +22,7 @@ export function OrdersBulk() {
         },
         { label: "Mark shipped", run: (ids) => bulkOrderStatus(ids, "SHIPPED") },
         { label: "Mark delivered", run: (ids) => bulkOrderStatus(ids, "DELIVERED") },
-        { label: "Cancel", run: (ids) => bulkOrderStatus(ids, "CANCELLED"), confirm: "Cancel {n} orders? Any stock they hold will be put back on sale.", danger: true },
+        { label: "Cancel", run: (ids) => bulkOrderStatus(ids, "CANCELLED"), confirm: "Cancel {n} orders? Any stock they hold goes back on sale, and online payments are refunded to the customers.", danger: true },
       ]}
     />
   );

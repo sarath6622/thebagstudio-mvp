@@ -78,7 +78,9 @@ describe("test gateway (D-053)", () => {
     expect(await g.parseWebhook(junk, new Headers({ "x-dummy-signature": g.signWebhook(junk) }))).toMatchObject({ ok: false });
   });
 
-  it("refund returns a refund id", async () => {
-    expect((await new DummyGateway().refund()).providerRefundId).toMatch(/^drfnd_/);
+  it("test refunds go through at once and carry our refund id", async () => {
+    const r = await new DummyGateway().refund("dpay_x", 5000, { reason: "test", ref: "rf_1" });
+    expect(r).toMatchObject({ providerPaymentId: "dpay_x", amount: 5000, status: "processed", ref: "rf_1" });
+    expect(r.providerRefundId).toMatch(/^drfnd_/);
   });
 });

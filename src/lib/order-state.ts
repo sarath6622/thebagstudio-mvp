@@ -6,8 +6,8 @@
  * Writes go through `transitionOrder()` in `order-transition.ts`, which applies these
  * rules plus a guarded update so two writers can't both win.
  *
- * Planned statuses (added by the item that first produces them, see
- * docs/context/production-readiness-plan.md): REFUND_PENDING / REFUNDED (P1.4).
+ * Refunds are NOT order statuses (D-057): an order can be partly refunded and still delivered, so refund
+ * state lives on the Refund rows (src/lib/ledger.ts, src/lib/refunds.ts) and is shown next to the status.
  */
 
 export const ORDER_STATUSES = ["PENDING_PAYMENT", "PAYMENT_FAILED", "PAID", "SHIPPED", "DELIVERED", "CANCELLED", "EXPIRED"] as const;
