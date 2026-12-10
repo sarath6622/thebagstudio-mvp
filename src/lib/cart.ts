@@ -16,7 +16,10 @@ async function readGuest(): Promise<GuestLine[]> {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((l) => typeof l?.p === "string" && l.q > 0).slice(0, 50) : [];
+    // The cookie is the visitor's to edit: keep only well-formed lines (D-064).
+    return Array.isArray(parsed)
+      ? parsed.filter((l) => typeof l?.p === "string" && l.p.length <= 64 && Number.isInteger(l.q) && l.q > 0 && l.q <= MAX_QTY).slice(0, 50)
+      : [];
   } catch {
     return [];
   }

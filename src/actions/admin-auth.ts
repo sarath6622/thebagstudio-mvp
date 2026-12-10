@@ -9,6 +9,7 @@ import { adminGate, getUser, hasRecentStepUp, markSecondFactor, requireAdmin, re
 import { checkSecondFactor, replaceBackupCodes, resetSecondFactor } from "@/lib/admin-2fa";
 import { audit } from "@/lib/audit";
 import { ROLE_LABEL } from "@/lib/roles";
+import { parseArgs, zId } from "@/lib/validate";
 
 const who = (u: { name: string | null; phone: string }) => (u.name ? `${u.name} (${u.phone})` : u.phone);
 const logFailure = (where: string, error: string) => audit({ action: "auth.code_failed", entity: "auth", summary: `Wrong authenticator code (${where}): ${error}` });
@@ -102,6 +103,7 @@ const roleSchema = z.enum(["ADMIN", "OWNER"]);
 
 export async function addAdmin(rawPhone: string, rawName: string, role: string): Promise<StepUpResult> {
   await requireOwner();
+  parseArgs(z.object({ rawPhone: z.string().max(20), rawName: z.string().max(100), role: z.string().max(20) }), { rawPhone, rawName, role });
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
   const phone = normalizePhone(rawPhone);
   if (!phone) return { error: "Enter a valid 10-digit mobile number." };
@@ -129,6 +131,7 @@ export async function addAdmin(rawPhone: string, rawName: string, role: string):
 
 export async function changeAdminRole(userId: string, role: string): Promise<StepUpResult> {
   const me = await requireOwner();
+  parseArgs(zId, userId, "user id");
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
   if (userId === me.id) return { error: "You can't change your own role. Ask another owner." };
   const r = z.enum(["CUSTOMER", "ADMIN", "OWNER"]).safeParse(role);
@@ -150,6 +153,7 @@ export async function changeAdminRole(userId: string, role: string): Promise<Ste
 
 export async function resetAdminAuthenticator(userId: string): Promise<StepUpResult> {
   const me = await requireOwner();
+  parseArgs(zId, userId, "user id");
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
   if (userId === me.id) return { error: "Use your backup codes, or ask another owner to reset yours." };
   const u = await db.user.findUnique({ where: { id: userId }, select: { name: true, phone: true, role: true } });

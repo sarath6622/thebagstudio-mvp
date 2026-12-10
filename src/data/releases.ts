@@ -16,6 +16,20 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.13.1",
+    date: "2026-12-10",
+    title: "Safety checks on every action",
+    summary: "Every button and form in the shop and the admin was checked to make sure it only accepts sensible values from the right person.",
+    changed: [
+      "Up to 10 of one product per order (the cart refuses more)",
+      "Product, category, address, review and note fields now have sensible length limits; prices up to ₹10,00,000 and stock up to 1,00,000",
+    ],
+    fixed: [
+      "The admin's Featured / New / Active switches could, with a crafted request, change other product details such as the price. They now only change those switches",
+      "A tampered cart cookie or request with a broken quantity is ignored instead of reaching checkout",
+    ],
+  },
+  {
     version: "0.13.0",
     date: "2026-12-10",
     title: "Launch safety lock",

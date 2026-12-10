@@ -45,7 +45,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P2.3 | Admin audit log | Auth & security | ☑ 2026-12-10 · v0.11.0 · D-061 |
 | P2.4 | OTP abuse protection: per-IP + global limits, CAPTCHA | Auth & security | ☑ 2026-12-10 · v0.12.0 · D-062 (Turnstile needs real keys in Vercel) |
 | P2.5 | Kill demo mode in production (boot guard) | Auth & security | ☑ 2026-12-10 · v0.13.0 · D-063 (remove the PIN code at P5.5) |
-| P2.6 | Every Server Action / API route: zod input + own auth check (audit) | Auth & security | ☐ |
+| P2.6 | Every Server Action / API route: zod input + own auth check (audit) | Auth & security | ☑ 2026-12-10 · v0.13.1 · D-064 |
 | P2.7 | Security headers + CSP | Auth & security | ☐ |
 | P2.8 | Upload hardening (type sniffing, size, separate origin) | Auth & security | ☐ |
 | P2.9 | Rate limiting on sensitive actions (reviews, checkout, search, PIN API) | Auth & security | ☐ |

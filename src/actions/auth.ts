@@ -39,6 +39,8 @@ export type OtpRequestResult =
  * per-IP / per-network limits → per-phone limits (otp.ts) → the store's daily SMS cap → send.
  */
 export async function requestOtp(rawPhone: string, captchaToken?: string): Promise<OtpRequestResult> {
+  if (typeof rawPhone !== "string" || rawPhone.length > 20) return { ok: false, error: "Enter a valid 10-digit Indian mobile number." };
+  if (typeof captchaToken !== "string") captchaToken = undefined;
   const phone = normalizePhone(rawPhone);
   if (!phone) return { ok: false, error: "Enter a valid 10-digit Indian mobile number." };
   const ip = clientIp(await headers());
@@ -65,6 +67,7 @@ export async function requestOtp(rawPhone: string, captchaToken?: string): Promi
 export type OtpVerifyResult = { ok: true; isNew: boolean } | { ok: false; error: string };
 
 export async function verifyOtpAction(phone: string, code: string): Promise<OtpVerifyResult> {
+  if (typeof phone !== "string" || typeof code !== "string" || phone.length > 20) return { ok: false, error: "Enter the 6-digit OTP." };
   const normalized = normalizePhone(phone);
   if (!normalized || !/^\d{6}$/.test(code)) return { ok: false, error: "Enter the 6-digit OTP." };
   const limit = await checkVerifyLimit(clientIp(await headers()));
@@ -90,6 +93,7 @@ export async function verifyOtpAction(phone: string, code: string): Promise<OtpV
 
 export async function saveName(name: string) {
   const user = await requireUser();
+  if (typeof name !== "string") return { ok: false };
   const clean = name.trim().slice(0, 60);
   if (clean) await db.user.update({ where: { id: user.id }, data: { name: clean } });
   revalidatePath("/", "layout");

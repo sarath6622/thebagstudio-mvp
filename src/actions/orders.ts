@@ -18,14 +18,15 @@ import { OutOfStockError, holdStock, holdUntil, releaseStock } from "@/lib/stock
 import { expireStaleOrders } from "@/lib/order-expiry";
 import { markOrderPaid } from "@/lib/mark-paid";
 import { recordPaymentFailure } from "@/lib/payment-failure";
+import { parseArgs, zId } from "@/lib/validate";
 
 const addressSchema = z.object({
-  name: z.string().trim().min(2, "Enter the recipient's name"),
+  name: z.string().trim().min(2, "Enter the recipient's name").max(80, "Name is too long"),
   phone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit phone"),
-  line1: z.string().trim().min(3, "Enter house / street"),
-  line2: z.string().trim().optional(),
-  city: z.string().trim().min(2, "Enter city"),
-  state: z.string().trim().min(2, "Enter state"),
+  line1: z.string().trim().min(3, "Enter house / street").max(200, "Address line is too long"),
+  line2: z.string().trim().max(200, "Address line is too long").optional(),
+  city: z.string().trim().min(2, "Enter city").max(80, "City is too long"),
+  state: z.string().trim().min(2, "Enter state").max(60, "State is too long"),
   pincode: z.string().trim().regex(/^\d{6}$/, "Enter a valid 6-digit PIN code"),
 });
 
@@ -146,6 +147,7 @@ const returnSchema = z.object({
 /** The checkout's success callback (test gateway now, Razorpay's handler in P1.2). */
 export async function confirmOnlinePayment(orderId: string, payload: unknown): Promise<PayResult> {
   const user = await requireUser();
+  parseArgs(zId, orderId, "order id");
   const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, select: { id: true } });
   if (!order) return { ok: false, error: "Order not found" };
   const parsed = returnSchema.safeParse(payload);
@@ -179,6 +181,7 @@ const failureSchema = z.object({ providerPaymentId: z.string().max(1000).optiona
  */
 export async function reportPaymentFailure(orderId: string, input: unknown): Promise<PayResult> {
   const user = await requireUser();
+  parseArgs(zId, orderId, "order id");
   const order = await db.order.findFirst({ where: { id: orderId, userId: user.id } });
   if (!order) return { ok: false, error: "Order not found" };
   const parsed = failureSchema.safeParse(input);
@@ -190,6 +193,7 @@ export async function reportPaymentFailure(orderId: string, input: unknown): Pro
 /** Cash on delivery: confirm the order now, collect on delivery. */
 export async function confirmCod(orderId: string): Promise<PayResult> {
   const user = await requireUser();
+  parseArgs(zId, orderId, "order id");
   const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, select: { id: true, total: true, status: true } });
   if (!order) return { ok: false, error: "Order not found" };
   if (!canTransition(order.status, "PAID", "system")) return { ok: true }; // already confirmed: the order page shows it
@@ -199,6 +203,7 @@ export async function confirmCod(orderId: string): Promise<PayResult> {
 
 export async function cancelOrder(orderId: string) {
   const user = await requireUser();
+  parseArgs(zId, orderId, "order id");
   const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, include: { items: true } });
   if (!order || !canTransition(order.status, "CANCELLED", "customer")) return;
   try {
@@ -216,6 +221,7 @@ export async function cancelOrder(orderId: string) {
 /** "Try again" on an expired order: take the stock again (if it's still there) and go back to payment. */
 export async function retryOrder(orderId: string) {
   const user = await requireUser();
+  parseArgs(zId, orderId, "order id");
   const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, include: { items: true } });
   if (!order) return;
   if (canTransition(order.status, "PENDING_PAYMENT", "customer")) {

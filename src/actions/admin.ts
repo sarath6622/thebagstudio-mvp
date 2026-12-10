@@ -19,6 +19,7 @@ import { reconcilePayments } from "@/lib/reconcile";
 import { audit } from "@/lib/audit";
 import { changes, describeChanges } from "@/lib/audit-diff";
 import { formatINR } from "@/lib/money";
+import { parseArgs, zId, zIds, zNote } from "@/lib/validate";
 
 /** `warning`: it worked, but something needs the admin's attention (shown, without undoing the change). */
 export type FormState = { error?: string; ok?: boolean; warning?: string; needsCode?: boolean };
@@ -35,18 +36,19 @@ async function cancelMovesMoney(orderIds: string[]) {
   return n > 0;
 }
 
-const rupees = z.coerce.number().min(0, "Price can't be negative");
+const rupees = z.coerce.number().min(0, "Price can't be negative").max(1_000_000, "Price looks too high");
 const productSchema = z.object({
-  name: z.string().trim().min(2, "Name is required"),
-  description: z.string().trim().min(10, "Description should be at least 10 characters"),
-  brand: z.string().trim().min(1).default("The Bag Studio"),
-  categoryId: z.string().min(1, "Choose a category"),
+  id: zId.optional().or(z.literal("")),
+  name: z.string().trim().min(2, "Name is required").max(120, "Name is too long (120 characters max)"),
+  description: z.string().trim().min(10, "Description should be at least 10 characters").max(5000, "Description is too long"),
+  brand: z.string().trim().min(1).max(60).default("The Bag Studio"),
+  categoryId: z.string().min(1, "Choose a category").max(64),
   price: rupees,
   mrp: rupees,
-  stock: z.coerce.number().int().min(0),
-  color: z.string().trim().optional(),
-  material: z.string().trim().optional(),
-  capacity: z.string().trim().optional(),
+  stock: z.coerce.number().int().min(0).max(100_000),
+  color: z.string().trim().max(60).optional(),
+  material: z.string().trim().max(60).optional(),
+  capacity: z.string().trim().max(60).optional(),
   featured: z.literal("on").optional(),
   active: z.literal("on").optional(),
 });
@@ -130,6 +132,7 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
 
 export async function deleteProduct(id: string): Promise<FormState> {
   await requireAdmin();
+  parseArgs(zId, id, "product id");
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
   const product = await db.product.findUnique({ where: { id }, select: { name: true, price: true, stock: true, active: true } });
   if (!product) return { error: "Product not found." };
@@ -147,10 +150,11 @@ export async function deleteProduct(id: string): Promise<FormState> {
 }
 
 const categorySchema = z.object({
-  name: z.string().trim().min(2, "Name is required"),
-  description: z.string().trim().optional(),
-  parentId: z.string().optional(),
-  sortOrder: z.coerce.number().int().default(0),
+  id: zId.optional().or(z.literal("")),
+  name: z.string().trim().min(2, "Name is required").max(60, "Name is too long"),
+  description: z.string().trim().max(500).optional(),
+  parentId: z.string().max(64).optional(),
+  sortOrder: z.coerce.number().int().min(-1000).max(1000).default(0),
 });
 
 export async function saveCategory(_: FormState, form: FormData): Promise<FormState> {
@@ -192,6 +196,7 @@ export async function saveCategory(_: FormState, form: FormData): Promise<FormSt
 
 export async function deleteCategory(id: string): Promise<FormState> {
   await requireAdmin();
+  parseArgs(zId, id, "category id");
   const [products, children] = await Promise.all([
     db.product.count({ where: { categoryId: id } }),
     db.category.count({ where: { parentId: id } }),
@@ -209,6 +214,7 @@ export async function deleteCategory(id: string): Promise<FormState> {
  */
 export async function updateOrderStatus(orderId: string, status: string, paidNote?: string): Promise<FormState> {
   const admin = await requireAdmin();
+  parseArgs(z.object({ orderId: zId, paidNote: zNote.optional() }), { orderId, paidNote });
   if (!isOrderStatus(status)) return { error: "Unknown status" };
   const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
   if (!order) return { error: "Order not found" };
@@ -270,6 +276,7 @@ const shippingSchema = z.object({
 /** Save courier + tracking number; optionally move a confirmed order to Shipped. */
 export async function updateShipping(orderId: string, _: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
+  parseArgs(zId, orderId, "order id");
   const parsed = shippingSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { courier, trackingNumber, markShipped } = parsed.data;
@@ -306,6 +313,7 @@ export async function updateShipping(orderId: string, _: FormState, form: FormDa
 
 export async function saveAdminNote(orderId: string, _: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
+  parseArgs(zId, orderId, "order id");
   const note = String(form.get("note") ?? "").trim().slice(0, 2000);
   const before = await db.order.findUnique({ where: { id: orderId }, select: { number: true, adminNote: true } });
   if (!before) return { error: "Order not found" };
@@ -319,6 +327,7 @@ export async function saveAdminNote(orderId: string, _: FormState, form: FormDat
 
 export async function updateStock(productId: string, stock: number): Promise<FormState> {
   await requireAdmin();
+  parseArgs(zId, productId, "product id");
   if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) return { error: "Enter a whole number, 0 or more" };
   const before = await db.product.findUnique({ where: { id: productId }, select: { name: true, stock: true } });
   if (!before) return { error: "Product not found." };
@@ -338,6 +347,7 @@ function revalidateOrder(orderId: string) {
 
 export async function setReviewHidden(reviewId: string, hidden: boolean) {
   await requireAdmin();
+  parseArgs(z.object({ reviewId: zId, hidden: z.boolean() }), { reviewId, hidden });
   const review = await db.review.update({ where: { id: reviewId }, data: { hidden }, include: { product: true, user: { select: { name: true, phone: true } } } });
   await audit({ action: hidden ? "review.hide" : "review.show", entity: "review", entityId: reviewId, summary: `${hidden ? "Hid" : "Showed"} a ${review.rating}★ review by ${review.user.name ?? review.user.phone} on “${review.product.name}”`, after: { hidden } });
   await refreshRating(review.productId);
@@ -348,6 +358,7 @@ export async function setReviewHidden(reviewId: string, hidden: boolean) {
 
 export async function deleteReview(reviewId: string): Promise<FormState> {
   await requireAdmin();
+  parseArgs(zId, reviewId, "review id");
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
   const review = await db.review.delete({ where: { id: reviewId }, include: { product: true, user: { select: { name: true, phone: true } } } });
   await audit({
@@ -368,6 +379,8 @@ const MAX_BULK = 200;
 /** Apply one status to many orders. Each order goes through the same rules as a single change. */
 export async function bulkOrderStatus(ids: string[], status: string, paidNote?: string): Promise<BulkResult> {
   await requireAdmin();
+  parseArgs(z.object({ ids: zIds, paidNote: zNote.optional() }), { ids, paidNote });
+  if (!isOrderStatus(status)) return { error: "Unknown status" };
   if (status === "CANCELLED" && (await cancelMovesMoney(ids.slice(0, MAX_BULK))) && !(await hasRecentStepUp())) return NEEDS_CODE;
   let done = 0;
   const failed: string[] = [];
@@ -389,6 +402,8 @@ export async function bulkOrderStatus(ids: string[], status: string, paidNote?: 
 
 export async function setProductFlag(id: string, field: "active" | "featured", value: boolean): Promise<FormState> {
   await requireAdmin();
+  // `field` becomes a column name: only these two (D-064).
+  parseArgs(z.object({ id: zId, field: z.enum(["active", "featured"]), value: z.boolean() }), { id, field, value });
   const p = await db.product.update({ where: { id }, data: { [field]: value }, select: { name: true } });
   await audit({ action: `product.${field}`, entity: "product", entityId: id, summary: `“${p.name}”: ${field === "active" ? (value ? "shown in store" : "hidden from store") : value ? "featured" : "no longer featured"}`, after: { [field]: value } });
   revalidatePath("/", "layout");
@@ -397,6 +412,7 @@ export async function setProductFlag(id: string, field: "active" | "featured", v
 
 export async function bulkProducts(ids: string[], op: "show" | "hide" | "feature" | "unfeature" | "delete"): Promise<BulkResult> {
   await requireAdmin();
+  parseArgs(z.object({ ids: zIds, op: z.enum(["show", "hide", "feature", "unfeature", "delete"]) }), { ids, op });
   if (op === "delete" && !(await hasRecentStepUp())) return NEEDS_CODE;
   const where = { id: { in: ids.slice(0, MAX_BULK) } };
   if (op === "delete") {
@@ -420,6 +436,7 @@ export async function bulkProducts(ids: string[], op: "show" | "hide" | "feature
 
 export async function bulkReviews(ids: string[], op: "show" | "hide" | "delete"): Promise<BulkResult> {
   await requireAdmin();
+  parseArgs(z.object({ ids: zIds, op: z.enum(["show", "hide", "delete"]) }), { ids, op });
   if (op === "delete" && !(await hasRecentStepUp())) return NEEDS_CODE;
   const list = ids.slice(0, MAX_BULK);
   const reviews = await db.review.findMany({ where: { id: { in: list } }, select: { id: true, productId: true, rating: true, body: true, userId: true } });
@@ -449,6 +466,7 @@ const refundSchema = z.object({
  */
 export async function refundPayment(paymentId: string, _: FormState, form: FormData): Promise<FormState> {
   const admin = await requireAdmin();
+  parseArgs(zId, paymentId, "payment id");
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
   const parsed = refundSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -478,6 +496,7 @@ export async function refundPayment(paymentId: string, _: FormState, form: FormD
 /** Send a refund that hasn't gone out yet, or try a failed one again. */
 export async function retryRefundAction(refundId: string): Promise<FormState> {
   await requireAdmin();
+  parseArgs(zId, refundId, "refund id");
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
   const r = await db.refund.findUnique({ where: { id: refundId }, select: { amount: true, payment: { select: { id: true, orderId: true, order: { select: { number: true } } } } } });
   if (!r) return { error: "Refund not found." };
@@ -490,6 +509,7 @@ export async function retryRefundAction(refundId: string): Promise<FormState> {
 /** A refund of cash / hand-confirmed money that the shop has now paid back itself. */
 export async function markRefundPaidBack(refundId: string, note: string): Promise<FormState> {
   await requireAdmin();
+  parseArgs(z.object({ refundId: zId, note: zNote }), { refundId, note });
   const text = note.trim().slice(0, 200);
   if (text.length < 3) return { error: "Say how it was paid back, e.g. Cash at the shop · UPI ref 1234" };
   const r = await db.refund.findUnique({ where: { id: refundId }, select: { amount: true, payment: { select: { id: true, orderId: true, order: { select: { number: true } } } } } });
@@ -520,6 +540,7 @@ export async function runPaymentCheck(): Promise<FormState & { summary?: string 
 /** The shop has looked into an issue: close it, with what they did. */
 export async function resolvePaymentIssue(id: string, note: string): Promise<FormState> {
   const admin = await requireAdmin();
+  parseArgs(z.object({ id: zId, note: zNote }), { id, note });
   const text = note.trim().slice(0, 300);
   if (text.length < 3) return { error: "Add a note saying what you did." };
   const issue = await db.paymentIssue.findUnique({ where: { id }, select: { message: true } });

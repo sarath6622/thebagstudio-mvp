@@ -8,7 +8,7 @@ import { saveImages } from "@/lib/uploads";
 import { hasBought, refreshRating } from "@/lib/catalog";
 
 const schema = z.object({
-  productId: z.string().min(1),
+  productId: z.string().min(1).max(64),
   rating: z.coerce.number().int().min(1, "Pick a star rating").max(5),
   title: z.string().trim().max(100).optional(),
   body: z.string().trim().min(10, "Tell us a little more (at least 10 characters)").max(2000),
