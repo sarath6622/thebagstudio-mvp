@@ -9,6 +9,7 @@ import { StockInput } from "@/components/admin/StockInput";
 import { RevenueChart, type DayPoint } from "@/components/admin/RevenueChart";
 import { OrderFunnel, Panel, RankList } from "@/components/admin/charts";
 import { PageHeader, Table } from "@/components/admin/table/ui";
+import { requireAdmin } from "@/lib/auth";
 
 const DAY = 86_400_000;
 const RANGES = { "7d": 7, "30d": 30, "90d": 90 } as const;
@@ -16,6 +17,7 @@ type Range = keyof typeof RANGES;
 const PAY: Record<string, string> = { UPI: "UPI", CARD: "Card", NETBANKING: "Net banking", COD: "Cash on delivery" };
 
 export default async function AdminDashboard({ searchParams }: { searchParams: Promise<{ range?: string; chart?: string }> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const sp = await searchParams;
   const range: Range = sp.range && sp.range in RANGES ? (sp.range as Range) : "30d";
   const metric = sp.chart === "orders" ? "orders" : "revenue";

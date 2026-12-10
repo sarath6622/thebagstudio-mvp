@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { hasRecentStepUp, requireAdmin } from "@/lib/auth";
 import { saveImages } from "@/lib/uploads";
 import { refreshRating } from "@/lib/catalog";
 import { slugify, ORDER_STATUS_LABEL, REVENUE_STATUSES } from "@/lib/utils";
@@ -18,7 +18,19 @@ import { MANUAL_PROVIDERS, recordManualRefund, retryRefund, sendPendingRefunds, 
 import { reconcilePayments } from "@/lib/reconcile";
 
 /** `warning`: it worked, but something needs the admin's attention (shown, without undoing the change). */
-export type FormState = { error?: string; ok?: boolean; warning?: string };
+export type FormState = { error?: string; ok?: boolean; warning?: string; needsCode?: boolean };
+
+/**
+ * Risky actions (money out, deletes, exports, admin management) need the authenticator code entered in the
+ * last 5 minutes (D-060). Without it they answer this, and the admin's browser asks for the code and retries.
+ */
+const NEEDS_CODE = { needsCode: true, error: "Enter your authenticator code to continue." } as const;
+
+/** Cancelling refunds captured online payments: that's money out, so it needs the code. */
+async function cancelMovesMoney(orderIds: string[]) {
+  const n = await db.payment.count({ where: { orderId: { in: orderIds }, status: "captured", provider: { notIn: MANUAL_PROVIDERS } } });
+  return n > 0;
+}
 
 const rupees = z.coerce.number().min(0, "Price can't be negative");
 const productSchema = z.object({
@@ -103,13 +115,15 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
   redirect("/admin/products");
 }
 
-export async function deleteProduct(id: string) {
+export async function deleteProduct(id: string): Promise<FormState> {
   await requireAdmin();
+  if (!(await hasRecentStepUp())) return NEEDS_CODE;
   const ordered = await db.orderItem.count({ where: { productId: id } });
   // Keep products with order history (archive instead) so past orders stay intact.
   if (ordered) await db.product.update({ where: { id }, data: { active: false } });
   else await db.product.delete({ where: { id } });
   revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 const categorySchema = z.object({
@@ -171,6 +185,7 @@ export async function updateOrderStatus(orderId: string, status: string, paidNot
   if (!order) return { error: "Order not found" };
   if (order.status === status) return { ok: true };
   if (!canTransition(order.status, status, "admin")) return { error: transitionError(order.status, status) };
+  if (status === "CANCELLED" && (await cancelMovesMoney([orderId])) && !(await hasRecentStepUp())) return NEEDS_CODE;
 
   if (status === "PAID" && !REVENUE_STATUSES.includes(order.status)) {
     const res = await markOrderPaid({ orderId, amount: order.total, source: "admin", note: paidNote, adminId: admin.id });
@@ -272,21 +287,24 @@ export async function setReviewHidden(reviewId: string, hidden: boolean) {
   revalidatePath("/community");
 }
 
-export async function deleteReview(reviewId: string) {
+export async function deleteReview(reviewId: string): Promise<FormState> {
   await requireAdmin();
+  if (!(await hasRecentStepUp())) return NEEDS_CODE;
   const review = await db.review.delete({ where: { id: reviewId }, include: { product: true } });
   await refreshRating(review.productId);
   revalidatePath(`/products/${review.product.slug}`);
   revalidatePath("/admin/reviews");
   revalidatePath("/community");
+  return { ok: true };
 }
 
-export type BulkResult = { ok?: boolean; error?: string; message?: string };
+export type BulkResult = { ok?: boolean; error?: string; message?: string; needsCode?: boolean };
 const MAX_BULK = 200;
 
 /** Apply one status to many orders. Each order goes through the same rules as a single change. */
 export async function bulkOrderStatus(ids: string[], status: string, paidNote?: string): Promise<BulkResult> {
   await requireAdmin();
+  if (status === "CANCELLED" && (await cancelMovesMoney(ids.slice(0, MAX_BULK))) && !(await hasRecentStepUp())) return NEEDS_CODE;
   let done = 0;
   const failed: string[] = [];
   for (const id of ids.slice(0, MAX_BULK)) {
@@ -314,6 +332,7 @@ export async function setProductFlag(id: string, field: "active" | "featured", v
 
 export async function bulkProducts(ids: string[], op: "show" | "hide" | "feature" | "unfeature" | "delete"): Promise<BulkResult> {
   await requireAdmin();
+  if (op === "delete" && !(await hasRecentStepUp())) return NEEDS_CODE;
   const where = { id: { in: ids.slice(0, MAX_BULK) } };
   if (op === "delete") {
     let deleted = 0, archived = 0;
@@ -333,6 +352,7 @@ export async function bulkProducts(ids: string[], op: "show" | "hide" | "feature
 
 export async function bulkReviews(ids: string[], op: "show" | "hide" | "delete"): Promise<BulkResult> {
   await requireAdmin();
+  if (op === "delete" && !(await hasRecentStepUp())) return NEEDS_CODE;
   const list = ids.slice(0, MAX_BULK);
   const reviews = await db.review.findMany({ where: { id: { in: list } }, select: { productId: true } });
   if (op === "delete") await db.review.deleteMany({ where: { id: { in: list } } });
@@ -356,6 +376,7 @@ const refundSchema = z.object({
  */
 export async function refundPayment(paymentId: string, _: FormState, form: FormData): Promise<FormState> {
   const admin = await requireAdmin();
+  if (!(await hasRecentStepUp())) return NEEDS_CODE;
   const parsed = refundSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const amount = Math.round(Number(parsed.data.amount) * 100);
@@ -378,6 +399,7 @@ export async function refundPayment(paymentId: string, _: FormState, form: FormD
 /** Send a refund that hasn't gone out yet, or try a failed one again. */
 export async function retryRefundAction(refundId: string): Promise<FormState> {
   await requireAdmin();
+  if (!(await hasRecentStepUp())) return NEEDS_CODE;
   const r = await db.refund.findUnique({ where: { id: refundId }, select: { payment: { select: { orderId: true } } } });
   if (!r) return { error: "Refund not found." };
   const res = await retryRefund(refundId);

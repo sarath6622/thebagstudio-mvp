@@ -16,6 +16,26 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.10.0",
+    date: "2026-12-10",
+    title: "Two-step login for the admin",
+    summary: "The admin panel now needs a code from an authenticator app as well as your phone, and the owner decides who is an admin. The first time you open the admin after this update, you set up the app (about a minute).",
+    added: [
+      "Two-step login for the admin: after the phone code, enter the 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator or similar). Set up once by scanning a QR code",
+      "10 backup codes for when your phone isn't with you, shown once when you set up. You can make new ones any time",
+      "\"Admins & security\" page: the owner adds admins by phone number, makes them owner, removes them, or resets a lost authenticator",
+      "Refunds, cancelling a paid order, deleting products or reviews, CSV exports and admin changes ask for the code again if you haven't entered it in the last 5 minutes",
+    ],
+    changed: [
+      "Admin access ends after an hour without use, and after 12 hours at most; enter the app code to carry on (you stay logged in to the shop)",
+      "Removing someone's admin access ends it straight away on all their devices",
+      "Being on the admin phone list no longer makes someone an admin; it only sets up the first owner",
+    ],
+    fixed: [
+      "A refund that couldn't be made now says why, instead of closing without a message",
+    ],
+  },
+  {
     version: "0.9.0",
     date: "2026-12-10",
     title: "Safer logins, and log out of every device",

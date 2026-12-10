@@ -17,13 +17,33 @@ model User {
   id        String    @id @default(cuid())
   phone     String    @unique // E.164, e.g. +919876543210
   name      String?
-  role      String    @default("CUSTOMER") // CUSTOMER | ADMIN
+  role      String    @default("CUSTOMER") // CUSTOMER | ADMIN | OWNER (owner also manages admins; D-060)
   createdAt DateTime  @default(now())
   reviews   Review[]
   cart      CartItem[]
   orders    Order[]
   addresses Address[]
   sessions  Session[]
+
+  // Admin two-step login (D-060). The secret is AES-GCM encrypted with a key derived from AUTH_SECRET.
+  totpSecret      String? // set when enrolment starts; in use once totpEnabledAt is set
+  totpEnabledAt   DateTime?
+  totpLastStep    Int? // last accepted 30-second step: the same code can't be used twice
+  totpFailures    Int       @default(0)
+  totpLockedUntil DateTime?
+  backupCodes     BackupCode[]
+}
+
+/// One-time codes for an admin who lost their authenticator (D-060). Stored as an HMAC, shown once.
+model BackupCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 /// A signed-in device (D-059). The cookie holds a random token; only its SHA-256 is stored, so a database
@@ -39,6 +59,11 @@ model Session {
   revokedAt  DateTime?
   ip         String?
   userAgent  String?
+  // Admin access (D-060): authenticator code entered at (12 h max), last admin request (1 h idle),
+  // last code re-entered for a risky action (valid 5 minutes).
+  mfaAt       DateTime?
+  adminSeenAt DateTime?
+  stepUpAt    DateTime?
 
   @@index([userId])
   @@index([expiresAt])

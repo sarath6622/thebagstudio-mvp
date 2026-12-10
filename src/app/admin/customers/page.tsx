@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { ExportLink } from "@/components/admin/StepUp";
 import { ChevronRight, Download } from "lucide-react";
 import { formatINR } from "@/lib/money";
 import { listParams } from "@/lib/admin-data";
 import { customerRows } from "@/lib/admin-customers";
 import { PageHeader, TableCard, Table, EmptyRow, Pill, StatCard } from "@/components/admin/table/ui";
 import { SearchFilter, SelectFilter, ClearFilters, TabFilter, SortTh, Pagination, Toolbar } from "@/components/admin/table/filters";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Customers" };
 
@@ -12,6 +14,7 @@ const SORTS = ["joined", "name", "orders", "spent", "last"] as const;
 const day = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
 export default async function AdminCustomers({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const sp = await searchParams;
   const { page, size, skip, sort, dir } = listParams(sp, SORTS, "joined");
   const { rows: unsegmented, cities, all } = await customerRows({ ...sp, segment: undefined });
@@ -33,7 +36,7 @@ export default async function AdminCustomers({ searchParams }: { searchParams: P
       <PageHeader
         title="Customers"
         description="Everyone who has logged in to the store"
-        actions={<a href={`/admin/customers/export?${exportQs}`} className="btn-outline h-10 px-3 text-sm"><Download className="size-4" /> Export CSV</a>}
+        actions={<ExportLink href={`/admin/customers/export?${exportQs}`} className="btn-outline h-10 px-3 text-sm"><Download className="size-4" /> Export CSV</ExportLink>}
       />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         <StatCard label="Customers" value={all.length} />

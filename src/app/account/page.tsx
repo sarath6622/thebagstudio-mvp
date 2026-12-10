@@ -4,6 +4,7 @@ import { ChevronRight, Package, LayoutDashboard, LogOut, Sparkles, MonitorSmartp
 import { currentVersion } from "@/data/releases";
 import { getSession, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { isAdminRole } from "@/lib/roles";
 import { logout, logoutEverywhere } from "@/actions/auth";
 import { maskPhone } from "@/lib/phone";
 import { NameEditor } from "@/components/NameEditor";
@@ -34,7 +35,7 @@ export default async function AccountPage() {
       </div>
       <nav className="card divide-y divide-line">
         <Row href="/orders" icon={<Package className="size-5" />} label="Your orders" />
-        {user.role === "ADMIN" && <Row href="/admin" icon={<LayoutDashboard className="size-5" />} label="Admin panel" />}
+        {isAdminRole(user.role) && <Row href="/admin" icon={<LayoutDashboard className="size-5" />} label="Admin panel" />}
         <Row href="/releases" icon={<Sparkles className="size-5" />} label={`What's new · v${currentVersion}`} />
       </nav>
       <section className="card p-5" aria-labelledby="devices">

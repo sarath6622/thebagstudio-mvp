@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "./db";
+import { isAdminRole } from "./roles";
 import { LEGACY_SESSION_COOKIE, SESSION_COOKIE, SESSION_IDLE_DAYS, SESSION_MAX_DAYS } from "./session";
 
 /**
@@ -47,11 +48,70 @@ export async function requireUser(next = "/") {
   return user;
 }
 
+// ── Admin access (D-060) ─────────────────────────────────────────────────────
+// Phone OTP alone gives a customer session. The admin panel also needs the authenticator code, entered in this
+// session within the last 12 hours, and an admin request in the last hour. Risky actions (refunds, deletes,
+// exports, managing admins) need the code again if it wasn't entered in the last 5 minutes.
+
+export const ADMIN_MAX_MS = 12 * 3_600_000;
+export const ADMIN_IDLE_MS = 3_600_000;
+export const STEP_UP_MS = 5 * 60_000;
+
+type Loaded = NonNullable<Awaited<ReturnType<typeof loadSession>>>;
+export type AdminGate = "ok" | "login" | "forbidden" | "enrol" | "verify";
+
+function adminFresh(s: Loaded, now = Date.now()) {
+  if (!s.mfaAt || now - s.mfaAt.getTime() > ADMIN_MAX_MS) return false;
+  return now - (s.adminSeenAt ?? s.mfaAt).getTime() <= ADMIN_IDLE_MS;
+}
+
+/** Where the signed-in visitor stands with the admin panel. */
+export async function adminGate(): Promise<AdminGate> {
+  const s = await loadSession();
+  if (!s) return "login";
+  if (!isAdminRole(s.user.role)) return "forbidden";
+  if (!s.user.totpEnabledAt) return "enrol";
+  return adminFresh(s) ? "ok" : "verify";
+}
+
+/** The admin page being opened (set by middleware), to come back to after the code. */
+async function currentAdminPath() {
+  const p = (await headers()).get("x-tbs-path");
+  return p && p.startsWith("/admin") ? p : "/admin";
+}
+
 export async function requireAdmin() {
-  const user = await getUser();
-  if (!user) redirect("/login?next=/admin");
-  if (user.role !== "ADMIN") redirect("/");
+  const gate = await adminGate();
+  if (gate === "login") redirect(`/login?next=${encodeURIComponent(await currentAdminPath())}`);
+  if (gate === "forbidden") redirect("/");
+  if (gate !== "ok") redirect(`/login/2fa?next=${encodeURIComponent(await currentAdminPath())}`);
+  const s = (await loadSession())!;
+  // Idle clock: at most one write a minute.
+  if (!s.adminSeenAt || Date.now() - s.adminSeenAt.getTime() > 60_000) {
+    await db.session.update({ where: { id: s.id }, data: { adminSeenAt: new Date() } }).catch(() => {});
+  }
+  return s.user;
+}
+
+/** Owner-only pages and actions (managing admins). */
+export async function requireOwner() {
+  const user = await requireAdmin();
+  if (user.role !== "OWNER") redirect("/admin");
   return user;
+}
+
+/** The authenticator code was just entered in this session: admin access starts, and counts as a step-up. */
+export async function markSecondFactor(opts: { stepUpOnly?: boolean } = {}) {
+  const s = await loadSession();
+  if (!s) return;
+  const now = new Date();
+  await db.session.update({ where: { id: s.id }, data: opts.stepUpOnly ? { stepUpAt: now } : { mfaAt: now, adminSeenAt: now, stepUpAt: now } });
+}
+
+/** True if the code was entered in this session in the last 5 minutes (required for risky actions). */
+export async function hasRecentStepUp() {
+  const s = await loadSession();
+  return !!s?.stepUpAt && Date.now() - s.stepUpAt.getTime() <= STEP_UP_MS;
 }
 
 /** Sign this browser in as `user`: a new Session row and cookie. */

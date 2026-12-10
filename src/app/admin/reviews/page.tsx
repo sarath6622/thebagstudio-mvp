@@ -8,6 +8,7 @@ import { PageHeader, TableCard, Table, EmptyRow, Pill } from "@/components/admin
 import { SearchFilter, SelectFilter, ClearFilters, TabFilter, SortTh, Pagination, Toolbar } from "@/components/admin/table/filters";
 import { SelectionProvider, SelectAll, RowCheck } from "@/components/admin/table/selection";
 import { ReviewsBulk } from "@/components/admin/bulk";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Reviews" };
 
@@ -21,6 +22,7 @@ const VIEWS: Record<string, Prisma.ReviewWhereInput> = {
 };
 
 export default async function AdminReviews({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const sp = await searchParams;
   const { page, size, skip, sort, dir } = listParams(sp, SORTS, "date");
   const q = sp.q?.trim();

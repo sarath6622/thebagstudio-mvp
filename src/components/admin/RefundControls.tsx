@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { markRefundPaidBack, refundPayment, retryRefundAction, type FormState } from "@/actions/admin";
+import { withStepUp } from "./StepUp";
 
 const rupees = (paise: number) => (paise % 100 ? (paise / 100).toFixed(2) : String(paise / 100));
 
@@ -11,7 +12,7 @@ const rupees = (paise: number) => (paise % 100 ? (paise / 100).toFixed(2) : Stri
  */
 export function RefundForm({ paymentId, max, manual }: { paymentId: string; max: number; manual: boolean }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState<FormState, FormData>(refundPayment.bind(null, paymentId), {});
+  const [state, action, pending] = useActionState<FormState, FormData>((prev, fd) => withStepUp(() => refundPayment(paymentId, prev, fd)), {});
   const [amount, setAmount] = useState(rupees(max));
 
   if (!open) {
@@ -22,6 +23,7 @@ export function RefundForm({ paymentId, max, manual }: { paymentId: string; max:
             {state.warning ?? (manual ? "Refund recorded." : "Refund sent.")}
           </p>
         )}
+        {state.error && <p className="text-red-700" role="alert">{state.error}</p>}
         {pending ? (
           <p className="text-muted">Refunding…</p>
         ) : (
@@ -80,7 +82,7 @@ export function RefundRowAction({ refundId, kind }: { refundId: string; kind: "s
           }
           start(async () => {
             setError("");
-            const res = kind === "paidBack" ? await markRefundPaidBack(refundId, note!) : await retryRefundAction(refundId);
+            const res = kind === "paidBack" ? await markRefundPaidBack(refundId, note!) : await withStepUp(() => retryRefundAction(refundId));
             if (res.error) setError(res.error);
           });
         }}

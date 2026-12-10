@@ -8,6 +8,22 @@ import { issueOtp, verifyOtp } from "@/lib/otp";
 import { sms, otpDevMode } from "@/lib/sms";
 import { endSession, getSession, requireUser, revokeSessions, startSession } from "@/lib/auth";
 import { mergeGuestCart } from "@/lib/cart";
+import { isAdminRole } from "@/lib/roles";
+
+/**
+ * Admins live in the database (D-060). ADMIN_PHONES only seeds the first owner: while the store has no
+ * owner, the first of those numbers to log in becomes it. After that the owner adds and removes admins
+ * from the admin panel, and the env list does nothing.
+ */
+async function ownerBootstrap(phone: string) {
+  return isAdminPhone(phone) && (await db.user.count({ where: { role: "OWNER" } })) === 0;
+}
+
+/** Admin or owner now, or about to become the owner (for the demo-mode PIN and hiding on-screen codes). */
+async function isStaffPhone(phone: string) {
+  const u = await db.user.findUnique({ where: { phone }, select: { role: true } });
+  return isAdminRole(u?.role) || (await ownerBootstrap(phone));
+}
 
 export type OtpRequestResult =
   | { ok: true; phone: string; masked: string; devCode?: string }
@@ -25,7 +41,7 @@ export async function requestOtp(rawPhone: string): Promise<OtpRequestResult> {
     return { ok: false, error: "We couldn't send the SMS right now. Please try again in a minute." };
   }
   // Never put an admin's code on screen in production, even if dev mode is left on by mistake.
-  const showCode = otpDevMode() && !(process.env.NODE_ENV === "production" && isAdminPhone(phone));
+  const showCode = otpDevMode() && !(process.env.NODE_ENV === "production" && (await isStaffPhone(phone)));
   return { ok: true, phone, masked: maskPhone(phone), devCode: showCode ? res.code : undefined };
 }
 
@@ -34,16 +50,16 @@ export type OtpVerifyResult = { ok: true; isNew: boolean } | { ok: false; error:
 export async function verifyOtpAction(phone: string, code: string): Promise<OtpVerifyResult> {
   const normalized = normalizePhone(phone);
   if (!normalized || !/^\d{6}$/.test(code)) return { ok: false, error: "Enter the 6-digit OTP." };
-  const res = await verifyOtp(normalized, code, { allowAdminPin: otpDevMode() && isAdminPhone(normalized) });
+  const res = await verifyOtp(normalized, code, { allowAdminPin: otpDevMode() && (await isStaffPhone(normalized)) });
   if (!res.ok) return res;
 
-  const admin = isAdminPhone(normalized);
+  const becomeOwner = await ownerBootstrap(normalized);
   let user = await db.user.findUnique({ where: { phone: normalized } });
   const isNew = !user;
   if (!user) {
-    user = await db.user.create({ data: { phone: normalized, role: admin ? "ADMIN" : "CUSTOMER" } });
-  } else if (admin && user.role !== "ADMIN") {
-    user = await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } });
+    user = await db.user.create({ data: { phone: normalized, role: becomeOwner ? "OWNER" : "CUSTOMER" } });
+  } else if (becomeOwner) {
+    user = await db.user.update({ where: { id: user.id }, data: { role: "OWNER" } });
     // Role changed: sessions signed in before it end (D-059).
     await revokeSessions(user.id);
   }

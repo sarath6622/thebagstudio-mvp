@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import { Trash2 } from "lucide-react";
+import { withStepUp } from "./StepUp";
 
 export function DeleteButton({ action, confirmText, label }: { action: () => Promise<unknown>; confirmText: string; label?: string }) {
   const [pending, start] = useTransition();
@@ -11,7 +12,7 @@ export function DeleteButton({ action, confirmText, label }: { action: () => Pro
       onClick={() => {
         if (!confirm(confirmText)) return;
         start(async () => {
-          const res = (await action()) as { error?: string } | undefined;
+          const res = (await withStepUp(action)) as { error?: string } | undefined;
           if (res?.error) alert(res.error);
         });
       }}

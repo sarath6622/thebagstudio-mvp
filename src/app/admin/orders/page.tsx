@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ExportLink } from "@/components/admin/StepUp";
 import { ChevronRight, Download } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -9,6 +10,7 @@ import { PageHeader, TableCard, Table, EmptyRow, Pill } from "@/components/admin
 import { SearchFilter, SelectFilter, DateRangeFilter, ClearFilters, TabFilter, SortTh, Pagination, Toolbar } from "@/components/admin/table/filters";
 import { SelectionProvider, SelectAll, RowCheck } from "@/components/admin/table/selection";
 import { OrdersBulk } from "@/components/admin/bulk";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Orders" };
 
@@ -21,6 +23,7 @@ const ORDER_BY: Record<(typeof SORTS)[number], (d: "asc" | "desc") => Prisma.Ord
 const PAY = { UPI: "UPI", CARD: "Card", NETBANKING: "Net banking", COD: "Cash on delivery" } as Record<string, string>;
 
 export default async function AdminOrders({ searchParams }: { searchParams: Promise<OrderFilters & Record<string, string | undefined>> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const sp = await searchParams;
   const { page, size, skip, sort, dir } = listParams(sp, SORTS, "date");
   const where = orderWhere(sp);
@@ -51,7 +54,7 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
       <PageHeader
         title="Orders"
         description={<>{total} {total === 1 ? "order" : "orders"} · {formatINR(sums._sum.total ?? 0)} total value</>}
-        actions={<a href={`/admin/orders/export?${exportQs}`} className="btn-outline h-10 px-3 text-sm"><Download className="size-4" /> Export CSV</a>}
+        actions={<ExportLink href={`/admin/orders/export?${exportQs}`} className="btn-outline h-10 px-3 text-sm"><Download className="size-4" /> Export CSV</ExportLink>}
       />
       <TableCard>
         <TabFilter param="status" tabs={tabs} />

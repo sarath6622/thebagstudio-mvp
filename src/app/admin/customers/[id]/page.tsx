@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ROLE_LABEL, isAdminRole } from "@/lib/roles";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, MessageCircle, Phone, ShoppingCart, Star } from "lucide-react";
 import { db } from "@/lib/db";
@@ -6,6 +7,7 @@ import { formatINR } from "@/lib/money";
 import { REVENUE_STATUSES, cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Pill } from "@/components/admin/table/ui";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Customer" };
 
@@ -26,6 +28,7 @@ function ago(d: Date) {
  * a full order table on the left, and what they buy, where they live, their cart and reviews on the right.
  */
 export default async function AdminCustomer({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const { id } = await params;
   const user = await db.user.findUnique({
     where: { id },
@@ -99,7 +102,7 @@ export default async function AdminCustomer({ params }: { params: Promise<{ id: 
             <div className="flex items-center gap-2.5">
               <h1 className="font-display text-xl font-bold leading-tight truncate">{user.name ?? "No name yet"}</h1>
               <Pill tone={segment.tone}>{segment.label}</Pill>
-              {user.role === "ADMIN" && <Pill tone="navy">Admin</Pill>}
+              {isAdminRole(user.role) && <Pill tone="navy">{ROLE_LABEL[user.role]}</Pill>}
             </div>
             <p className="text-xs text-muted">{user.phone} · customer since {day(user.createdAt)}</p>
           </div>

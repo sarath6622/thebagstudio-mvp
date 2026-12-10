@@ -11,6 +11,7 @@ import { AdminNoteForm } from "@/components/admin/AdminNoteForm";
 import { orderLedger, refundable } from "@/lib/ledger";
 import { MANUAL_PROVIDERS } from "@/lib/refunds";
 import { RefundForm, RefundRowAction } from "@/components/admin/RefundControls";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Order" };
 
@@ -35,6 +36,7 @@ const STEP_OF: Record<string, number> = { PENDING_PAYMENT: 0, PAYMENT_FAILED: 0,
  * full width, then the order itself on the left (items, shipping, note) and the people and money on the right.
  */
 export default async function AdminOrder({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const { id } = await params;
   const order = await db.order.findUnique({
     where: { id },

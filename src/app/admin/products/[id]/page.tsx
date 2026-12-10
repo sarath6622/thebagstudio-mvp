@@ -4,10 +4,12 @@ import { getCategories } from "@/lib/catalog";
 import { attributeSuggestions } from "@/lib/admin-data";
 import { REVENUE_STATUSES } from "@/lib/utils";
 import { ProductForm } from "@/components/admin/ProductForm";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Edit product" };
 
 export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const { id } = await params;
   const [product, categories, suggestions, items, hiddenReviews] = await Promise.all([
     db.product.findUnique({ where: { id }, include: { images: { orderBy: { sortOrder: "asc" } } } }),

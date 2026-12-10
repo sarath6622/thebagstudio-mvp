@@ -6,10 +6,12 @@ import { CategoryForm } from "@/components/admin/CategoryForm";
 import { DeleteButton } from "@/components/admin/DeleteButton";
 import { deleteCategory } from "@/actions/admin";
 import { PageHeader, TableCard, Table, EmptyRow } from "@/components/admin/table/ui";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Categories" };
 
 export default async function AdminCategories({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const { edit } = await searchParams;
   const [tree, counts] = await Promise.all([
     getCategories(),

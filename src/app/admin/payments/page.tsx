@@ -4,6 +4,7 @@ import { formatINR } from "@/lib/money";
 import { ISSUE_LABEL, type IssueKind } from "@/lib/reconcile";
 import { PageHeader, Pill, Table, TableCard, EmptyRow } from "@/components/admin/table/ui";
 import { CheckNowButton, ResolveIssueButton } from "@/components/admin/PaymentCheck";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Payment issues" };
 
@@ -14,6 +15,7 @@ const when = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "sh
  * kept for the record (including missed payments the check recorded by itself).
  */
 export default async function PaymentIssuesPage() {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const [open, resolved, runs] = await Promise.all([
     db.paymentIssue.findMany({ where: { status: "open" }, orderBy: { createdAt: "desc" }, take: 100 }),
     db.paymentIssue.findMany({ where: { status: "resolved" }, orderBy: { resolvedAt: "desc" }, take: 20 }),

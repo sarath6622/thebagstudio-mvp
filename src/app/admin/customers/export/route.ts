@@ -1,9 +1,11 @@
-import { requireAdmin } from "@/lib/auth";
+import { hasRecentStepUp, requireAdmin } from "@/lib/auth";
 import { customerRows } from "@/lib/admin-customers";
 import { istYmd } from "@/lib/admin-data";
 
 export async function GET(req: Request) {
   await requireAdmin();
+  // Customer data leaving the store: the authenticator code must have been entered in the last 5 minutes (D-060).
+  if (!(await hasRecentStepUp())) return new Response("Enter your authenticator code first: use the Export button in the admin.", { status: 403 });
   const { rows } = await customerRows(Object.fromEntries(new URL(req.url).searchParams));
   const header = ["Name", "Phone", "City", "Paid orders", "All orders", "Total spent", "Average order", "Last order", "Joined", "Reviews"];
   const lines = rows.map((r) => [

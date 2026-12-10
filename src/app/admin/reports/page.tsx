@@ -7,6 +7,7 @@ import { istDayStart, istYmd } from "@/lib/admin-data";
 import { RevenueChart, type DayPoint } from "@/components/admin/RevenueChart";
 import { PageHeader } from "@/components/admin/table/ui";
 import { RankList } from "@/components/admin/charts";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Sales reports" };
 
@@ -28,6 +29,7 @@ function range(period: Period) {
 }
 
 export default async function Reports({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const { period: raw } = await searchParams;
   const period: Period = raw && raw in PERIODS ? (raw as Period) : "30d";
   const { start, end, prevStart } = range(period);

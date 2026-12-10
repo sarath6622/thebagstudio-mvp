@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isAdminRole } from "@/lib/roles";
 import { Suspense } from "react";
 import { ShoppingBag, User, LayoutDashboard } from "lucide-react";
 import { Logo } from "./Logo";
@@ -29,7 +30,7 @@ export async function Header() {
           <nav className="ml-auto flex items-center gap-1">
             {/* Phones: magnifier that opens the search row below (logo stays visible). */}
             <div className="md:hidden"><MobileSearchToggle /></div>
-            {user?.role === "ADMIN" && (
+            {isAdminRole(user?.role) && (
               <Link href="/admin" className="btn h-10 px-3 text-white hover:bg-white/10" title="Admin panel">
                 <LayoutDashboard className="size-5" />
                 <span className="hidden lg:inline">Admin</span>

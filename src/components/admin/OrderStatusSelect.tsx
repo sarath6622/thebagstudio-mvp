@@ -5,6 +5,7 @@ import { updateOrderStatus } from "@/actions/admin";
 import { ORDER_STATUS_LABEL } from "@/lib/utils";
 import { isPaidStatus, nextStatuses } from "@/lib/order-state";
 import { Select } from "@/components/ui/Select";
+import { withStepUp } from "./StepUp";
 
 export const CANCEL_PROMPT = "Cancel this order? Any stock it holds goes back on sale, and online payments are refunded to the customer.";
 
@@ -30,7 +31,7 @@ export function OrderStatusSelect({ orderId, status }: { orderId: string; status
         }
         setValue(next);
         start(async () => {
-          const res = await updateOrderStatus(orderId, next, note);
+          const res = await withStepUp(() => updateOrderStatus(orderId, next, note));
           if (res.error) {
             alert(res.error);
             setValue(status);

@@ -14,6 +14,7 @@ import { StockInput } from "@/components/admin/StockInput";
 import { ProductToggle } from "@/components/admin/ProductToggle";
 import { DeleteButton } from "@/components/admin/DeleteButton";
 import { deleteProduct } from "@/actions/admin";
+import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Products" };
 
@@ -28,6 +29,7 @@ const VIEWS: Record<string, Prisma.ProductWhereInput> = {
 };
 
 export default async function AdminProducts({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const sp = await searchParams;
   const { page, size, skip, sort, dir } = listParams(sp, SORTS, "updated");
   const categories = await getCategories();

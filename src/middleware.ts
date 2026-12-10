@@ -16,6 +16,12 @@ export async function middleware(req: NextRequest) {
     url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
   }
+  if (pathname.startsWith("/admin")) {
+    // Lets requireAdmin send the admin back here after the authenticator code (D-060).
+    const h = new Headers(req.headers);
+    h.set("x-tbs-path", pathname + search);
+    return NextResponse.next({ request: { headers: h } });
+  }
   return NextResponse.next();
 }
 

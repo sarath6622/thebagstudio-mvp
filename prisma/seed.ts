@@ -111,8 +111,10 @@ async function main() {
   }
 
   const admins = (process.env.ADMIN_PHONES ?? "9999999999").split(",").map((p) => p.trim().replace(/\D/g, "").slice(-10));
-  for (const a of admins) {
-    await db.user.upsert({ where: { phone: `+91${a}` }, create: { phone: `+91${a}`, name: "Admin", role: "ADMIN" }, update: { role: "ADMIN" } });
+  // Only the first owner (D-060): admins are managed from the admin panel after that, so roles are never changed here.
+  if (!(await db.user.count({ where: { role: "OWNER" } }))) {
+    const phone = `+91${admins[0]}`;
+    await db.user.upsert({ where: { phone }, create: { phone, name: "Admin", role: "OWNER" }, update: { role: "OWNER" } });
   }
   console.log(`Seeded ${products.length} products${WITH_REVIEWS ? " with sample reviews" : " (no reviews)"}. Admin login: ${admins.map((a) => "+91 " + a).join(", ")}`);
 }

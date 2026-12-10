@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard, Receipt, BarChart3, Package, Users, FolderTree, MessageSquareText, ShieldAlert,
-  Store, LogOut, Menu, X, Plus,
+  Store, LogOut, Menu, X, Plus, KeyRound,
 } from "lucide-react";
 import { logout } from "@/actions/auth";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,10 @@ const SECTIONS: { title: string; links: NavLink[] }[] = [
       { href: "/admin/categories", label: "Categories", icon: FolderTree },
       { href: "/admin/reviews", label: "Reviews", icon: MessageSquareText },
     ],
+  },
+  {
+    title: "Settings",
+    links: [{ href: "/admin/team", label: "Admins & security", icon: KeyRound }],
   },
 ];
 
