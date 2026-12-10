@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { logOrderEvent } from "./order-events";
-import { canTransition, transitionError, type OrderActor, type OrderStatus } from "./order-state";
+import { canTransition, isPaidStatus, transitionError, type OrderActor, type OrderStatus } from "./order-state";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -27,10 +27,16 @@ export async function transitionOrder(
     actor: OrderActor;
     message?: string;
     data?: Omit<Prisma.OrderUpdateManyMutationInput, "status">;
+    /** Required to move an unpaid/expired order to PAID; only `markOrderPaid()` passes it (D-051). */
+    payment?: { amount: number; reference: string | null };
   },
 ) {
   const { orderId, from, to, actor } = input;
   if (!canTransition(from, to, actor)) throw new OrderTransitionError(transitionError(from, to));
+  if (to === "PAID" && !isPaidStatus(from) && !input.payment) {
+    // Programming error, not a user-facing refusal: payment confirmations must go through markOrderPaid().
+    throw new Error("Use markOrderPaid() to mark an unpaid order as paid.");
+  }
   const res = await client.order.updateMany({
     where: { id: orderId, status: from },
     data: { ...input.data, status: to },

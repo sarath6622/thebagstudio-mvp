@@ -16,6 +16,22 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.7.4",
+    date: "2026-12-10",
+    title: "One safe path for every payment",
+    summary: "Every way an order gets paid (online, cash on delivery, or confirmed by the shop) now goes through the same checks.",
+    changed: [
+      "When you mark an unpaid order as Confirmed in the admin (one order or several at once), you're asked how it was paid, for example \"Bank transfer, UTR 4123…\". Your note is saved in the order history",
+    ],
+    added: [
+      "If a payment arrives for the wrong amount, the order is not confirmed and the order history says so",
+      "If a customer pays twice for the same order, or pays after the item sold out, the order history says \"Refund it\" so you can follow up",
+    ],
+    fixed: [
+      "The same payment being reported twice (for example by a slow connection) can no longer confirm an order twice",
+    ],
+  },
+  {
     version: "0.7.3",
     date: "2026-12-10",
     title: "Items are held while customers pay",

@@ -222,3 +222,14 @@ Before: stock was taken only after payment, so with a real gateway a customer co
 - Admin status changes use the same helpers: moving to a paid status holds stock if the order holds none (old/expired orders); cancelling releases what it holds and logs "Stock returned".
 - Known gap, deliberately left for P1.4: if a real payment arrives for an expired order whose stock is gone, `completePayment` currently fails the confirmation; with Razorpay that must become an automatic refund. Marked TODO(P1.4) in `src/actions/orders.ts`.
 - The cart isn't cleared when an order is placed (only when it's paid), so a customer can place a second order from the same cart while the first is pending; both hold stock until paid/expired. Duplicate submits are P0.6.
+
+**D-051 · `markOrderPaid()` is the only way an unpaid order becomes paid** (2026-12-10, v0.7.4, plan P0.3)
+`src/lib/mark-paid.ts` `markOrderPaid({ orderId, amount, source: "gateway" | "cod" | "admin", method?, reference?, note? })` returns `{ ok: true, alreadyPaid }` or `{ ok: false, reason, message }`. It:
+- refuses if the amount (paise) isn't exactly the order total, and logs that on the order (not paid);
+- treats the same `reference` arriving again as success with no changes (also when two arrive at once: the loser of the guarded write re-reads and sees its own reference); a *different* payment for an already-paid order is logged as "Refund it";
+- in one transaction: guarded transition to PAID (clears `reservedUntil`), `holdStock` (no-op if already held), and clears those items from the **order owner's** cart (works without a session, i.e. from a webhook);
+- if the stock is gone (late payment on an expired order), returns `out_of_stock` and, for gateway payments, logs "… sold out. Refund it." (automatic refund is P1.4);
+- runs its own transaction and `revalidatePath`.
+Enforcement: `transitionOrder` throws ("Use markOrderPaid()…") for unpaid/expired → PAID unless given the `payment` argument, which only `markOrderPaid` passes. The admin's one-step undo (SHIPPED → PAID) is not a payment and still uses `transitionOrder` directly. After the change, `grep 'to: "PAID"'` finds only `mark-paid.ts`.
+Admin confirmations (`updateOrderStatus(id, "PAID", paidNote)`, also via bulk "Mark confirmed") need a note (≤200 chars), asked with `prompt()` (`PAID_NOTE_PROMPT` in `OrderStatusSelect.tsx`); it's stored as "Marked as paid by the shop: <note>". The bulk bar treats a `null` result from an action as "user backed out" (nothing shown or cleared).
+Not yet: the `Payment` ledger row (P0.4 adds it inside `markOrderPaid`); until then `Order.paymentRef` is what recognises a repeated payment. The dummy gateway reports no amount, so `completePayment` passes the order total (TODO(P0.5)). Alerts are `console.error` + an order-history line until Sentry (P3.1).

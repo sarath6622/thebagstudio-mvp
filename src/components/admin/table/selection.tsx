@@ -51,7 +51,8 @@ export function RowCheck({ id, label }: { id: string; label: string }) {
 
 export type BulkAction = {
   label: string;
-  run: (ids: string[]) => Promise<{ ok?: boolean; error?: string; message?: string } | void>;
+  /** Resolve to `null` when the user backed out (e.g. dismissed a prompt): nothing is shown or cleared. */
+  run: (ids: string[]) => Promise<{ ok?: boolean; error?: string; message?: string } | void | null>;
   confirm?: string;
   danger?: boolean;
 };
@@ -77,6 +78,7 @@ export function BulkBar({ actions, noun = "item" }: { actions: BulkAction[]; nou
                 if (a.confirm && !confirm(a.confirm.replace("{n}", String(n)))) return;
                 start(async () => {
                   const res = await a.run([...selected]);
+                  if (res === null) return;
                   if (res?.error) alert(res.error);
                   setMsg(res?.message ?? "Done.");
                   clear();

@@ -2,6 +2,7 @@
 
 import { BulkBar } from "./table/selection";
 import { bulkOrderStatus, bulkProducts, bulkReviews } from "@/actions/admin";
+import { PAID_NOTE_PROMPT } from "./OrderStatusSelect";
 
 export function OrdersBulk() {
   return (
@@ -10,10 +11,18 @@ export function OrdersBulk() {
       actions={[
         { label: "Print packing slips", run: async (ids) => { window.open(`/admin/orders/print?ids=${ids.join(",")}`, "_blank"); return { message: "Opened packing slips in a new tab." }; } },
         { label: "Export CSV", run: async (ids) => { window.location.href = `/admin/orders/export?ids=${ids.join(",")}`; return { message: "Downloading…" }; } },
-        { label: "Mark confirmed", run: (ids) => bulkOrderStatus(ids, "PAID"), confirm: "Mark {n} orders as confirmed? Expired orders will take their stock again." },
+        {
+          label: "Mark confirmed",
+          run: async (ids) => {
+            // Unpaid orders need a note saying how they were paid (D-051); already-paid ones ignore it.
+            const note = prompt(PAID_NOTE_PROMPT)?.trim();
+            if (!note) return null;
+            return bulkOrderStatus(ids, "PAID", note);
+          },
+        },
         { label: "Mark shipped", run: (ids) => bulkOrderStatus(ids, "SHIPPED") },
         { label: "Mark delivered", run: (ids) => bulkOrderStatus(ids, "DELIVERED") },
-        { label: "Cancel", run: (ids) => bulkOrderStatus(ids, "CANCELLED"), confirm: "Cancel {n} orders? Stock will be returned for paid ones.", danger: true },
+        { label: "Cancel", run: (ids) => bulkOrderStatus(ids, "CANCELLED"), confirm: "Cancel {n} orders? Any stock they hold will be put back on sale.", danger: true },
       ]}
     />
   );

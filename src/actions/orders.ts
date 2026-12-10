@@ -14,6 +14,7 @@ import { canTransition } from "@/lib/order-state";
 import { OrderTransitionError, transitionOrder } from "@/lib/order-transition";
 import { OutOfStockError, holdStock, holdUntil, releaseStock } from "@/lib/stock";
 import { expireStaleOrders } from "@/lib/order-expiry";
+import { markOrderPaid } from "@/lib/mark-paid";
 
 const addressSchema = z.object({
   name: z.string().trim().min(2, "Enter the recipient's name"),
@@ -124,30 +125,15 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
     return { ok: false, error: result.reason };
   }
 
-  try {
-    await db.$transaction(async (tx) => {
-      // Guarded: a second concurrent confirmation fails here and nothing below runs.
-      await transitionOrder(tx, {
-        orderId,
-        from: order.status,
-        to: "PAID",
-        actor: "system",
-        data: { paymentMethod: method, paymentRef: result.reference, reservedUntil: null },
-        message: method === "COD" ? "Confirmed: cash on delivery" : `Payment received (${method})`,
-      });
-      // Stock was taken when the order was placed (D-050). This only takes it for orders that don't hold
-      // any: placed before v0.7.3, or paid after their hold expired. If that's short, everything rolls back.
-      // TODO(P1.4): with a real gateway the money is already taken here, so refund instead of failing.
-      await holdStock(tx, orderId, order.items);
-      await tx.cartItem.deleteMany({
-        where: { userId: user.id, productId: { in: order.items.map((i) => i.productId) } },
-      });
-    });
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
-  }
-  revalidatePath("/", "layout");
-  return { ok: true };
+  // TODO(P0.5): the dummy gateway reports no amount, so the order total stands in for "amount paid".
+  const paid = await markOrderPaid({
+    orderId,
+    amount: order.total,
+    source: method === "COD" ? "cod" : "gateway",
+    method,
+    reference: result.reference,
+  });
+  return paid.ok ? { ok: true } : { ok: false, error: paid.message };
 }
 
 export async function cancelOrder(orderId: string) {

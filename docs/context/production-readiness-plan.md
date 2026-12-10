@@ -30,7 +30,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 |----|------|-------|--------|
 | P0.1 | Order state machine (one place that allows/denies status moves) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.2 · D-049 |
 | P0.2 | Reserve stock when the order is placed; expire unpaid orders | Orders & payments foundation | ☑ 2026-12-10 · v0.7.3 · D-050 |
-| P0.3 | Single `markOrderPaid()`: the only code path that sets PAID | Orders & payments foundation | ☐ |
+| P0.3 | Single `markOrderPaid()`: the only code path that sets PAID | Orders & payments foundation | ☑ 2026-12-10 · v0.7.4 · D-051 |
 | P0.4 | `PaymentEvent` table (each gateway event processed once) + `Payment`/`Refund` ledger | Orders & payments foundation | ☐ |
 | P0.5 | Reshape `PaymentGateway` interface for real gateways | Orders & payments foundation | ☐ |
 | P0.6 | Idempotent "Place order" (no duplicate orders on double tap) | Orders & payments foundation | ☐ |
@@ -126,6 +126,7 @@ to be written twice. All of P0 can be built and tested with the existing dummy g
   - It's the **only** writer of `status: "PAID"`. Grep for `"PAID"` writes after the change to prove it.
 - Callers: the checkout return handler (P1.2), the webhook (P1.3), COD confirmation, and the admin "Mark confirmed" action (manual
   bank transfer, with `source: "admin"` plus a required note).
+- **Done 2026-12-10 (v0.7.4, D-051):** `src/lib/mark-paid.ts`. Differences from the sketch above: it runs its own transaction (no `tx` argument) because it also logs failure lines outside the rolled-back work and revalidates; idempotency uses `Order.paymentRef` until P0.4 adds the `Payment` row (add that write inside `markOrderPaid`'s transaction); `gatewayPaymentId` is called `reference`. Callers wired: payment page (`completePayment`), COD, admin single + bulk confirm. Enforced by a runtime check in `transitionOrder`. Verified: 12 checks against Postgres (scratch script) + Playwright (admin confirm: dismissing the prompt changes nothing, note saved in history; COD order at 390px).
 
 ### P0.4 `PaymentEvent` table + payment/refund ledger
 - **Schema (one migration):**

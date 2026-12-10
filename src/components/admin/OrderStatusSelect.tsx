@@ -3,8 +3,10 @@
 import { useState, useTransition } from "react";
 import { updateOrderStatus } from "@/actions/admin";
 import { ORDER_STATUS_LABEL } from "@/lib/utils";
-import { nextStatuses } from "@/lib/order-state";
+import { isPaidStatus, nextStatuses } from "@/lib/order-state";
 import { Select } from "@/components/ui/Select";
+
+export const PAID_NOTE_PROMPT = "How was this paid? This note is saved in the order history.\ne.g. Bank transfer, UTR 412345678901 · Cash at the shop";
 
 export function OrderStatusSelect({ orderId, status }: { orderId: string; status: string }) {
   const [pending, start] = useTransition();
@@ -18,9 +20,15 @@ export function OrderStatusSelect({ orderId, status }: { orderId: string; status
       disabled={pending || locked}
       onChange={(next) => {
         if (next === "CANCELLED" && !confirm("Cancel this order? Any stock it holds will be put back on sale.")) return;
+        // Confirming an unpaid order by hand: record how it was paid (D-051).
+        let note: string | undefined;
+        if (next === "PAID" && !isPaidStatus(status)) {
+          note = prompt(PAID_NOTE_PROMPT)?.trim();
+          if (!note) return;
+        }
         setValue(next);
         start(async () => {
-          const res = await updateOrderStatus(orderId, next);
+          const res = await updateOrderStatus(orderId, next, note);
           if (res.error) {
             alert(res.error);
             setValue(status);

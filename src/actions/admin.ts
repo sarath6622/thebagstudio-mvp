@@ -12,6 +12,7 @@ import { logOrderEvent } from "@/lib/order-events";
 import { canTransition, isOrderStatus, transitionError } from "@/lib/order-state";
 import { transitionOrder } from "@/lib/order-transition";
 import { OutOfStockError, holdStock, releaseStock } from "@/lib/stock";
+import { markOrderPaid } from "@/lib/mark-paid";
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -155,7 +156,11 @@ export async function deleteCategory(id: string): Promise<FormState> {
   return { ok: true };
 }
 
-export async function updateOrderStatus(orderId: string, status: string): Promise<FormState> {
+/**
+ * Admin status change. `paidNote` is required when confirming an unpaid/expired order (how it was paid,
+ * e.g. "Bank transfer, UTR 1234"); that path goes through markOrderPaid() like every payment (D-051).
+ */
+export async function updateOrderStatus(orderId: string, status: string, paidNote?: string): Promise<FormState> {
   await requireAdmin();
   if (!isOrderStatus(status)) return { error: "Unknown status" };
   const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
@@ -163,20 +168,18 @@ export async function updateOrderStatus(orderId: string, status: string): Promis
   if (order.status === status) return { ok: true };
   if (!canTransition(order.status, status, "admin")) return { error: transitionError(order.status, status) };
 
-  const confirming = REVENUE_STATUSES.includes(status) && !REVENUE_STATUSES.includes(order.status);
+  if (status === "PAID" && !REVENUE_STATUSES.includes(order.status)) {
+    const res = await markOrderPaid({ orderId, amount: order.total, source: "admin", note: paidNote });
+    if (!res.ok) return { error: res.message };
+    revalidateOrder(orderId);
+    return { ok: true };
+  }
+
   try {
     await db.$transaction(async (tx) => {
       // Guarded: if the order changed since we read it, this throws and nothing below runs.
-      await transitionOrder(tx, {
-        orderId,
-        from: order.status,
-        to: status,
-        actor: "admin",
-        data: confirming ? { reservedUntil: null } : undefined,
-        message: confirming ? `Marked as ${ORDER_STATUS_LABEL[status].toLowerCase()} by the shop` : undefined,
-      });
-      // Stock (D-050): paid orders must hold it (no-op if this one already does, e.g. it was placed
-      // after v0.7.3 and not expired); cancelling gives back whatever it holds.
+      await transitionOrder(tx, { orderId, from: order.status, to: status, actor: "admin" });
+      // Stock (D-050): paid orders must hold it (no-op if this one already does); cancelling gives back whatever it holds.
       if (REVENUE_STATUSES.includes(status)) await holdStock(tx, orderId, order.items);
       if (status === "CANCELLED" && (await releaseStock(tx, orderId, order.items))) {
         await logOrderEvent(tx, orderId, { actor: "admin", message: "Stock returned" });
@@ -269,12 +272,12 @@ export type BulkResult = { ok?: boolean; error?: string; message?: string };
 const MAX_BULK = 200;
 
 /** Apply one status to many orders. Each order goes through the same rules as a single change. */
-export async function bulkOrderStatus(ids: string[], status: string): Promise<BulkResult> {
+export async function bulkOrderStatus(ids: string[], status: string, paidNote?: string): Promise<BulkResult> {
   await requireAdmin();
   let done = 0;
   const failed: string[] = [];
   for (const id of ids.slice(0, MAX_BULK)) {
-    const res = await updateOrderStatus(id, status);
+    const res = await updateOrderStatus(id, status, paidNote);
     if (res.error) {
       const o = await db.order.findUnique({ where: { id }, select: { number: true } });
       failed.push(`${o?.number ?? id}: ${res.error}`);

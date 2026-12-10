@@ -83,6 +83,11 @@ export function isOrderStatus(s: string): s is OrderStatus {
   return (ORDER_STATUSES as readonly string[]).includes(s);
 }
 
+/** Paid (or COD-confirmed) and not cancelled: PAID, SHIPPED or DELIVERED. Takes a plain DB string. */
+export function isPaidStatus(s: string): boolean {
+  return (REVENUE_STATUSES as readonly string[]).includes(s);
+}
+
 export function canTransition(from: string, to: string, actor: OrderActor): boolean {
   if (!isOrderStatus(from) || !isOrderStatus(to)) return false;
   return RULES[from][to]?.includes(actor) ?? false;
