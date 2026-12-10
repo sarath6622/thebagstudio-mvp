@@ -16,6 +16,19 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.7.6",
+    date: "2026-12-10",
+    title: "Payments are verified with the payment gateway",
+    summary: "Groundwork for Razorpay: an order is only marked paid when the payment gateway confirms the payment.",
+    changed: [
+      "An online payment now only confirms an order after the payment gateway's signed confirmation is checked. The amount and payment method recorded come from the gateway, not from the customer's browser",
+      "If a payment fails, the reason shown in the order history comes from the payment gateway",
+    ],
+    fixed: [
+      "It was possible, in principle, for someone to mark their own order as paid without paying, using the test payment page. That's no longer possible",
+    ],
+  },
+  {
     version: "0.7.5",
     date: "2026-12-10",
     title: "A record of every payment and refund",

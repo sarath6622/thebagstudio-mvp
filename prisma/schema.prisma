@@ -146,6 +146,9 @@ model Order {
   stockReserved Boolean     @default(false)
   /// Unpaid orders release their stock after this time (status → EXPIRED). Null = no hold (paid, or placed before v0.7.3).
   reservedUntil DateTime?
+  /// The payment gateway's order id (Razorpay order_…), created when the payment page first opens (D-053).
+  /// One per order; every payment attempt is made against it, and a returned payment must match it.
+  gatewayOrderId String?    @unique
   subtotal      Int
   shipping      Int
   total         Int
@@ -204,7 +207,7 @@ model Payment {
   orderId           String
   order             Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
   provider          String // dummy | razorpay | cod | manual
-  providerOrderId   String?  @unique // gateway's order id (Razorpay order_…), set when checkout starts (P1.1)
+  providerOrderId   String? // gateway's order id the payment was made against (= Order.gatewayOrderId; several attempts can share it)
   providerPaymentId String?  @unique // gateway's payment id (pay_…); null for COD / manual
   amount            Int // paise actually paid (COD/manual: the order total)
   method            String? // UPI | CARD | NETBANKING | COD | null (manual)
@@ -216,6 +219,7 @@ model Payment {
   refunds           Refund[]
 
   @@index([orderId])
+  @@index([providerOrderId])
 }
 
 /// Money going back to a customer (D-052). Created as `pending`; the gateway refund (P1.4) moves it to processed/failed.

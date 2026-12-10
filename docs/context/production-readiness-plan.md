@@ -32,9 +32,9 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P0.2 | Reserve stock when the order is placed; expire unpaid orders | Orders & payments foundation | ☑ 2026-12-10 · v0.7.3 · D-050 |
 | P0.3 | Single `markOrderPaid()`: the only code path that sets PAID | Orders & payments foundation | ☑ 2026-12-10 · v0.7.4 · D-051 |
 | P0.4 | `PaymentEvent` table (each gateway event processed once) + `Payment`/`Refund` ledger | Orders & payments foundation | ☑ 2026-12-10 · v0.7.5 · D-052 |
-| P0.5 | Reshape `PaymentGateway` interface for real gateways | Orders & payments foundation | ☐ |
+| P0.5 | Reshape `PaymentGateway` interface for real gateways | Orders & payments foundation | ☑ 2026-12-10 · v0.7.6 · D-053 |
 | P0.6 | Idempotent "Place order" (no duplicate orders on double tap) | Orders & payments foundation | ☐ |
-| P0.7 | Remove client-trusted payment success (`completePayment` outcome) | Orders & payments foundation | ☐ |
+| P0.7 | Remove client-trusted payment success (`completePayment` outcome) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.6 · D-053 (done with P0.5) |
 | P1.1 | Razorpay order creation + Checkout on `/pay` (test mode) | Razorpay | ☐ |
 | P1.2 | Server-side signature verification on return from checkout | Razorpay | ☐ |
 | P1.3 | `/api/webhooks/razorpay`: signed, idempotent webhook | Razorpay | ☐ |
@@ -156,6 +156,7 @@ to be written twice. All of P0 can be built and tested with the existing dummy g
 - Rework `DummyGateway` to the same interface. For "success", it has to sign its own payload with a server secret, so the
   dummy flow goes through the same verify path as real payments.
 - Pick the gateway with env `PAYMENT_PROVIDER=dummy|razorpay`. Refuse to boot in production with `dummy` once launched (P5.5).
+- **Done 2026-12-10 (v0.7.6, D-053):** as sketched, plus `checkout()` split out of `createOrder`, `Order.gatewayOrderId` (one gateway order per order, `src/lib/gateway-order.ts`), and a replay guard in `markOrderPaid` (payment must be for the order's gateway order). Test gateway signs its own order/payment tokens. Verified: 8 unit tests (`src/lib/payments.test.ts`: forged signature, edited amount, wrong gateway order, unknown order, failed payment, webhook signature/malformed, refund) + DB checks (replay refused, concurrent page loads → one gateway order) + Playwright (fail then pay at 390px; COD).
 
 ### P0.6 Idempotent "Place order"
 - **Problem:** a double tap or network retry on "Place order" can create two orders.
@@ -167,6 +168,7 @@ to be written twice. All of P0 can be built and tested with the existing dummy g
   With a real gateway, anyone could mark an order paid without paying.
 - **Change:** delete the `outcome` parameter. The `/pay` page only starts checkout. Paid status comes only from P1.2 (signed return)
   or P1.3 (webhook), both through `markOrderPaid`.
+- **Done with P0.5 (v0.7.6, D-053):** `completePayment` is gone; `confirmOnlinePayment` accepts only a gateway-signed return and takes the amount from the gateway.
 
 ---
 

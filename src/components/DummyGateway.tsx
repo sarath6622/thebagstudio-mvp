@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CreditCard, Landmark, Smartphone, Banknote, ShieldCheck, FlaskConical } from "lucide-react";
-import { completePayment } from "@/actions/orders";
+import { confirmCod, confirmOnlinePayment, reportPaymentFailure } from "@/actions/orders";
+import { testGatewayCharge } from "@/actions/test-gateway";
 import { cn } from "@/lib/utils";
 import { CheckoutSteps } from "./CheckoutSteps";
 
@@ -14,7 +15,11 @@ const METHODS = [
   { id: "COD", label: "Cash on delivery", hint: "Pay when it arrives", icon: Banknote },
 ] as const;
 
-/** Simulated hosted-checkout page. Replace with Razorpay/Stripe checkout later (see src/lib/payments.ts). */
+/**
+ * Test checkout (D-053). Plays the part of Razorpay's checkout: the "gateway" (testGatewayCharge) takes the
+ * payment and returns a signed result, which goes through the same verification as a real payment
+ * (confirmOnlinePayment). The browser can't mark an order paid on its own. Razorpay Checkout replaces this in P1.1.
+ */
 export function DummyGateway({ orderId, orderNumber, amount, failed }: { orderId: string; orderNumber: string; amount: string; failed: boolean }) {
   const [method, setMethod] = useState<(typeof METHODS)[number]["id"]>("UPI");
   const [error, setError] = useState(failed ? "Your last payment attempt failed. Please try again." : "");
@@ -24,7 +29,15 @@ export function DummyGateway({ orderId, orderNumber, amount, failed }: { orderId
   const pay = (outcome: "success" | "failure") =>
     start(async () => {
       setError("");
-      const res = await completePayment(orderId, method, outcome);
+      let res: { ok: boolean; error?: string };
+      if (method === "COD") {
+        res = await confirmCod(orderId);
+      } else {
+        const charged = await testGatewayCharge(orderId, method, outcome);
+        if (charged.ok) res = await confirmOnlinePayment(orderId, charged.payload);
+        else if ("providerPaymentId" in charged) res = await reportPaymentFailure(orderId, { providerPaymentId: charged.providerPaymentId });
+        else res = charged;
+      }
       if (res.ok) router.replace(`/orders/${orderId}?placed=1`);
       else setError(res.error ?? "Payment failed");
     });

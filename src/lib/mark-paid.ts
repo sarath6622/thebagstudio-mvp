@@ -38,6 +38,8 @@ export type MarkPaidInput = {
   method?: string;
   /** Gateway payment id. Required for source "gateway"; recognises the same payment arriving twice. */
   reference?: string;
+  /** Gateway order id the payment was made against. Required for source "gateway"; must be this order's. */
+  providerOrderId?: string;
   /** Required for source "admin": how it was paid (shown in the order history and on the Payment row). */
   note?: string;
   /** Source "admin": the admin's user id, stored on the Payment row. */
@@ -68,16 +70,29 @@ export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResul
   const actor = source === "admin" ? "admin" : "system";
   const note = input.note?.trim().slice(0, 200);
   if (source === "admin" && !note) return fail("note_required", "Add a note saying how this order was paid.");
-  if (source === "gateway" && (!input.reference || !input.provider)) return fail("bad_input", "Payment reference missing.");
+  if (source === "gateway" && (!input.reference || !input.provider || !input.providerOrderId)) return fail("bad_input", "Payment reference missing.");
   if (!Number.isInteger(amount) || amount <= 0) return fail("bad_input", "Invalid payment amount.");
 
   const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
   if (!order) return fail("not_found", "Order not found.");
 
+  // A payment made against another order's gateway order isn't this order's money (replayed or tampered).
+  if (source === "gateway" && order.gatewayOrderId !== input.providerOrderId) {
+    console.error(`[payments] ${input.reference} was made for gateway order ${input.providerOrderId}, not ${order.number}'s`);
+    return fail("bad_input", "This payment belongs to a different order.");
+  }
+
   // 1. Money first: put the gateway payment on record whatever happens next.
   const payment =
     source === "gateway"
-      ? await recordGatewayPayment({ orderId, provider: input.provider!, providerPaymentId: input.reference!, amount, method: input.method })
+      ? await recordGatewayPayment({
+          orderId,
+          provider: input.provider!,
+          providerOrderId: input.providerOrderId!,
+          providerPaymentId: input.reference!,
+          amount,
+          method: input.method,
+        })
       : null;
   if (payment && payment.orderId !== orderId) {
     console.error(`[payments] ${input.reference} is recorded for order ${payment.orderId}, not ${orderId}`);

@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getCartLines } from "@/lib/cart";
 import { shippingFor } from "@/lib/money";
-import { gateway, type PaymentMethod } from "@/lib/payments";
+import { gateway } from "@/lib/payments";
 import { orderNumber } from "@/lib/utils";
 import { logOrderEvent } from "@/lib/order-events";
 import { canTransition } from "@/lib/order-state";
@@ -92,49 +92,90 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
   }
   revalidatePath("/", "layout");
 
-  const session = await gateway.createSession(order);
-  redirect(session.redirectUrl);
+  redirect(`/pay/${order.id}`);
 }
 
-export async function completePayment(orderId: string, method: PaymentMethod, outcome: "success" | "failure") {
+// ── Payment (D-053) ──────────────────────────────────────────────────────────
+// Success can only be confirmed with a gateway-signed return; the amount and status come from the gateway
+// (`verifyReturn` → `fetchPayment`), never from the browser. Each action checks the order is the user's.
+
+type PayResult = { ok: true } | { ok: false; error: string };
+
+const returnSchema = z.object({
+  providerOrderId: z.string().min(1).max(1000),
+  providerPaymentId: z.string().min(1).max(1000),
+  signature: z.string().min(1).max(200),
+});
+
+/** The checkout's success callback (test gateway now, Razorpay's handler in P1.2). */
+export async function confirmOnlinePayment(orderId: string, payload: unknown): Promise<PayResult> {
   const user = await requireUser();
-  const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, include: { items: true } });
+  const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, select: { id: true } });
   if (!order) return { ok: false, error: "Order not found" };
-  // Already paid/shipped/cancelled: nothing to do (the order page shows where it stands).
-  if (!canTransition(order.status, "PAID", "system")) return { ok: true };
+  const parsed = returnSchema.safeParse(payload);
+  if (!parsed.success) return { ok: false, error: "Invalid payment response." };
 
-  const result =
-    method === "COD"
-      ? ({ ok: true, reference: "COD" } as const)
-      : await gateway.verify({ orderId, outcome, method });
+  const verified = await gateway.verifyReturn(parsed.data);
+  if (!verified.ok) {
+    console.error(`[payments] return verification failed for order ${orderId}: ${verified.reason}`);
+    return { ok: false, error: "We couldn't verify this payment. If money left your account, contact us with your order number." };
+  }
+  const p = verified.payment;
+  // TODO(P1.2): Razorpay can report "authorized" (not yet captured); capture it or wait for the webhook.
+  if (p.status !== "captured") return { ok: false, error: "The payment hasn't completed yet." };
+  const res = await markOrderPaid({
+    orderId,
+    amount: p.amount,
+    source: "gateway",
+    provider: gateway.name,
+    providerOrderId: p.providerOrderId,
+    reference: p.providerPaymentId,
+    method: p.method,
+  });
+  return res.ok ? { ok: true } : { ok: false, error: res.message };
+}
 
-  if (!result.ok) {
+const failureSchema = z.object({ providerPaymentId: z.string().max(1000).optional() });
+
+/**
+ * The checkout's failure callback. Only ever moves an unpaid order to PAYMENT_FAILED, so a browser gains
+ * nothing by calling it. The reason shown in the history comes from the gateway, not the browser.
+ */
+export async function reportPaymentFailure(orderId: string, input: unknown): Promise<PayResult> {
+  const user = await requireUser();
+  const order = await db.order.findFirst({ where: { id: orderId, userId: user.id } });
+  if (!order) return { ok: false, error: "Order not found" };
+  const parsed = failureSchema.safeParse(input);
+  const pid = parsed.success ? parsed.data.providerPaymentId : undefined;
+  const p = pid ? await gateway.fetchPayment(pid) : null;
+  const real = p && p.status === "failed" && p.providerOrderId === order.gatewayOrderId ? p : null;
+  if (canTransition(order.status, "PAYMENT_FAILED", "system")) {
     try {
       await transitionOrder(db, {
         orderId,
         from: order.status,
         to: "PAYMENT_FAILED",
         actor: "system",
-        data: { paymentMethod: method },
-        message: `Payment failed (${method})${result.reason ? `: ${result.reason}` : ""}`,
+        data: real ? { paymentMethod: real.method } : undefined,
+        message: real ? `Payment failed (${real.method})${real.error ? `: ${real.error}` : ""}` : "Payment not completed",
       });
-    } catch {
+    } catch (e) {
       // Lost a race (e.g. a payment just succeeded in another tab): leave the order as it is now.
+      if (!(e instanceof OrderTransitionError)) throw e;
     }
     revalidatePath(`/orders/${orderId}`);
-    return { ok: false, error: result.reason };
   }
+  return { ok: false, error: real?.error ?? "Payment not completed." };
+}
 
-  // TODO(P0.5): the dummy gateway reports no amount, so the order total stands in for "amount paid".
-  const paid = await markOrderPaid({
-    orderId,
-    amount: order.total,
-    source: method === "COD" ? "cod" : "gateway",
-    provider: gateway.name,
-    method,
-    reference: method === "COD" ? undefined : result.reference,
-  });
-  return paid.ok ? { ok: true } : { ok: false, error: paid.message };
+/** Cash on delivery: confirm the order now, collect on delivery. */
+export async function confirmCod(orderId: string): Promise<PayResult> {
+  const user = await requireUser();
+  const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, select: { id: true, total: true, status: true } });
+  if (!order) return { ok: false, error: "Order not found" };
+  if (!canTransition(order.status, "PAID", "system")) return { ok: true }; // already confirmed: the order page shows it
+  const res = await markOrderPaid({ orderId, amount: order.total, source: "cod" });
+  return res.ok ? { ok: true } : { ok: false, error: res.message };
 }
 
 export async function cancelOrder(orderId: string) {

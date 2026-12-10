@@ -20,12 +20,20 @@ const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownR
  * recorded, returns the existing row. Runs outside any order transaction on purpose, so the money stays on
  * record even if confirming the order then fails.
  */
-export async function recordGatewayPayment(input: { orderId: string; provider: string; providerPaymentId: string; amount: number; method?: string }) {
+export async function recordGatewayPayment(input: {
+  orderId: string;
+  provider: string;
+  providerOrderId: string;
+  providerPaymentId: string;
+  amount: number;
+  method?: string;
+}) {
   try {
     return await db.payment.create({
       data: {
         orderId: input.orderId,
         provider: input.provider,
+        providerOrderId: input.providerOrderId,
         providerPaymentId: input.providerPaymentId,
         amount: input.amount,
         method: input.method,
