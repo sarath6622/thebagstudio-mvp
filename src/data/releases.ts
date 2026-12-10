@@ -16,6 +16,17 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.8.1",
+    date: "2026-12-10",
+    title: "Payments confirmed even if the customer closes the page",
+    summary: "Razorpay now tells the store directly when a payment succeeds or fails, so an order is confirmed even if the customer closes the app or loses signal right after paying.",
+    added: [
+      "Orders are confirmed by Razorpay's own message to the store, not only when the customer comes back to the site",
+      "A failed payment is noted in the order history with the bank's reason, even if the customer left the page",
+      "A payment for the wrong amount is never accepted: it's recorded and marked for a refund",
+    ],
+  },
+  {
     version: "0.8.0",
     date: "2026-12-10",
     title: "Razorpay payments (test mode)",

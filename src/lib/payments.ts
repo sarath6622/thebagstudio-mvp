@@ -42,7 +42,15 @@ export type NormalizedPayment = {
   error?: string;
 };
 
-export type NormalizedEvent = { eventId: string; type: string; payment?: NormalizedPayment };
+export type NormalizedRefund = {
+  providerRefundId: string;
+  providerPaymentId: string;
+  /** paise */
+  amount: number;
+  status: "pending" | "processed" | "failed";
+};
+
+export type NormalizedEvent = { eventId: string; type: string; payment?: NormalizedPayment; refund?: NormalizedRefund };
 
 export interface PaymentGateway {
   name: "dummy" | "razorpay";

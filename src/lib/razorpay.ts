@@ -1,6 +1,6 @@
 import "server-only";
 import Razorpay from "razorpay";
-import type { CheckoutParams, NormalizedPayment, PaymentGateway, ReturnPayload } from "./payments";
+import type { CheckoutParams, NormalizedPayment, NormalizedRefund, PaymentGateway, ReturnPayload } from "./payments";
 import { hmac, safeEqual } from "./signing";
 
 /**
@@ -21,6 +21,8 @@ type RzpPayment = {
   status: NormalizedPayment["status"];
   error_description?: string | null;
 };
+
+type RzpRefund = { id: string; payment_id: string; amount: number | string; status: NormalizedRefund["status"] };
 
 /** The SDK rejects with `{ statusCode, error: { code, description } }`, not an Error. */
 type RzpError = { statusCode?: number; error?: { code?: string; description?: string } };
@@ -105,7 +107,7 @@ export class RazorpayGateway implements PaymentGateway {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
     if (!secret) return { ok: false as const, reason: "RAZORPAY_WEBHOOK_SECRET is not set." };
     if (!safeEqual(headers.get("x-razorpay-signature") ?? "", hmac(secret, rawBody))) return { ok: false as const, reason: "Invalid webhook signature." };
-    let body: { event?: string; payload?: { payment?: { entity?: RzpPayment } } };
+    let body: { event?: string; payload?: { payment?: { entity?: RzpPayment }; refund?: { entity?: RzpRefund } } };
     try {
       body = JSON.parse(rawBody);
     } catch {
@@ -114,7 +116,16 @@ export class RazorpayGateway implements PaymentGateway {
     const eventId = headers.get("x-razorpay-event-id");
     if (!eventId || !body?.event) return { ok: false as const, reason: "Malformed webhook." };
     const entity = body.payload?.payment?.entity;
-    return { ok: true as const, event: { eventId, type: body.event, ...(entity?.id ? { payment: normalizeRazorpayPayment(entity) } : {}) } };
+    const r = body.payload?.refund?.entity;
+    return {
+      ok: true as const,
+      event: {
+        eventId,
+        type: body.event,
+        ...(entity?.id ? { payment: normalizeRazorpayPayment(entity) } : {}),
+        ...(r?.id ? { refund: { providerRefundId: r.id, providerPaymentId: r.payment_id, amount: Number(r.amount), status: r.status } } : {}),
+      },
+    };
   }
 
   async refund(providerPaymentId: string, amount: number, note: string) {

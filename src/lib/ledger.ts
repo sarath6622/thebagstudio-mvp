@@ -97,14 +97,24 @@ export async function orderLedger(orderId: string) {
 }
 
 /**
- * Store a provider event before processing it (webhooks, P1.3). Returns null if this event was already
- * received (the provider re-delivered it), so the caller can answer 200 and stop.
+ * Store a provider event before processing it (webhooks, D-056). Returns null if this event was already
+ * received AND processed (the provider re-delivered it), so the caller can answer 200 and stop. An event
+ * whose earlier processing failed is returned again, so a redelivery retries it (processing is idempotent).
  */
 export async function recordPaymentEvent(input: { provider: string; eventId: string; type: string; payload: Prisma.InputJsonValue }) {
   try {
     return await db.paymentEvent.create({ data: input });
   } catch (e) {
-    if (isUniqueViolation(e)) return null;
-    throw e;
+    if (!isUniqueViolation(e)) throw e;
+    const existing = await db.paymentEvent.findUnique({ where: { provider_eventId: { provider: input.provider, eventId: input.eventId } } });
+    return existing && !existing.processedAt ? existing : null;
   }
+}
+
+/** Mark a stored event processed, or record why processing failed (it stays unprocessed, so a redelivery retries). */
+export async function finishPaymentEvent(id: string, outcome: { ok: true } | { ok: false; error: string }) {
+  await db.paymentEvent.update({
+    where: { id },
+    data: outcome.ok ? { processedAt: new Date(), error: null } : { error: outcome.error.slice(0, 1000) },
+  });
 }

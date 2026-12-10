@@ -17,6 +17,7 @@ import { OrderTransitionError, transitionOrder } from "@/lib/order-transition";
 import { OutOfStockError, holdStock, holdUntil, releaseStock } from "@/lib/stock";
 import { expireStaleOrders } from "@/lib/order-expiry";
 import { markOrderPaid } from "@/lib/mark-paid";
+import { recordPaymentFailure } from "@/lib/payment-failure";
 
 const addressSchema = z.object({
   name: z.string().trim().min(2, "Enter the recipient's name"),
@@ -182,24 +183,7 @@ export async function reportPaymentFailure(orderId: string, input: unknown): Pro
   if (!order) return { ok: false, error: "Order not found" };
   const parsed = failureSchema.safeParse(input);
   const pid = parsed.success ? parsed.data.providerPaymentId : undefined;
-  const p = pid ? await gateway.fetchPayment(pid) : null;
-  const real = p && p.status === "failed" && p.providerOrderId === order.gatewayOrderId ? p : null;
-  if (canTransition(order.status, "PAYMENT_FAILED", "system")) {
-    try {
-      await transitionOrder(db, {
-        orderId,
-        from: order.status,
-        to: "PAYMENT_FAILED",
-        actor: "system",
-        data: real ? { paymentMethod: real.method } : undefined,
-        message: real ? `Payment failed (${real.method})${real.error ? `: ${real.error}` : ""}` : "Payment not completed",
-      });
-    } catch (e) {
-      // Lost a race (e.g. a payment just succeeded in another tab): leave the order as it is now.
-      if (!(e instanceof OrderTransitionError)) throw e;
-    }
-    revalidatePath(`/orders/${orderId}`);
-  }
+  const { real } = await recordPaymentFailure(order, pid ? await gateway.fetchPayment(pid) : null);
   return { ok: false, error: real?.error ?? "Payment not completed." };
 }
 

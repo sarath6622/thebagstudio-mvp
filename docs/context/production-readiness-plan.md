@@ -37,7 +37,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P0.7 | Remove client-trusted payment success (`completePayment` outcome) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.6 · D-053 (done with P0.5) |
 | P1.1 | Razorpay order creation + Checkout on `/pay` (test mode) | Razorpay | ☑ 2026-12-10 · v0.8.0 · D-055 |
 | P1.2 | Server-side signature verification on return from checkout | Razorpay | ☑ 2026-12-10 · v0.8.0 · D-055 |
-| P1.3 | `/api/webhooks/razorpay`: signed, idempotent webhook | Razorpay | ☐ |
+| P1.3 | `/api/webhooks/razorpay`: signed, idempotent webhook | Razorpay | ☑ 2026-12-10 · v0.8.1 · D-056 (dashboard registration pending) |
 | P1.4 | Refunds from the admin order page (+ auto-refund on oversell) | Razorpay | ☐ |
 | P1.5 | Daily reconciliation job (our orders vs Razorpay payments) | Razorpay | ☐ |
 | P2.1 | Revocable, database-backed sessions | Auth & security | ☐ |
@@ -203,6 +203,7 @@ The key secret never reaches the browser; only the key id does.
 - Must succeed even if the customer closed the tab: that's the whole point. Respond fast (< 5s). Move heavy work to the job queue once P4.3 exists.
 - Not behind middleware/auth. Its only auth is the signature. Excluded from the CSRF/origin check by being a route handler, not a Server Action.
 - Register the URL in the Razorpay dashboard (test mode). For local testing, use a tunnel (cloudflared/ngrok) or replay saved payloads.
+- **Done 2026-12-10 (v0.8.1, D-056):** `src/app/api/webhooks/razorpay/route.ts` (raw body, 512 KB cap, 404 unless Razorpay is the active gateway) → `gateway.parseWebhook` → `recordPaymentEvent` → `handlePaymentEvent` (`src/lib/payment-webhook.ts`) → `finishPaymentEvent`. Events: `payment.captured` / `order.paid` → `markOrderPaid`; `payment.failed` → `recordPaymentFailure` (`src/lib/payment-failure.ts`, now shared with the checkout callback); `refund.processed` / `refund.failed` → move a pending Refund row (by `providerRefundId`; rows get that id with P1.4). A redelivered event is skipped only if it was processed; a crashed one is retried. No job queue yet (processing is a few queries). Verified locally with Razorpay-signed requests against real test gateway orders (11 cases + crash-retry, see session log). **Not yet done:** registering the webhook in the Razorpay dashboard, which needs a public URL with `PAYMENT_PROVIDER=razorpay` (production, or a tunnel to localhost).
 
 ### P1.4 Refunds
 - Admin order page: a "Refund" button with full or partial amount and a required reason. Calls `gateway.refund`, writes a `Refund`

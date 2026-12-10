@@ -58,4 +58,17 @@ describe("Razorpay gateway (D-055)", () => {
     expect((await g.parseWebhook(body, headers(""))).ok).toBe(false);
     expect((await g.parseWebhook(body, headers(sign(SECRET, body)))).ok).toBe(false); // key secret is not the webhook secret
   });
+
+  it("webhooks: refund events carry the refund", async () => {
+    const g = new RazorpayGateway();
+    const body = JSON.stringify({ event: "refund.processed", payload: { refund: { entity: { id: "rfnd_1", payment_id: "pay_1", amount: 5000, status: "processed" } } } });
+    const res = await g.parseWebhook(body, new Headers({ "x-razorpay-signature": sign(WEBHOOK_SECRET, body), "x-razorpay-event-id": "evt_2" }));
+    expect(res).toMatchObject({ ok: true, event: { type: "refund.processed", refund: { providerRefundId: "rfnd_1", providerPaymentId: "pay_1", amount: 5000, status: "processed" } } });
+  });
+
+  it("webhooks: no event id header, no processing", async () => {
+    const g = new RazorpayGateway();
+    const body = JSON.stringify({ event: "payment.captured", payload: {} });
+    expect((await g.parseWebhook(body, new Headers({ "x-razorpay-signature": sign(WEBHOOK_SECRET, body) }))).ok).toBe(false);
+  });
 });
