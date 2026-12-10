@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatINR } from "@/lib/money";
 import { DummyGateway } from "@/components/DummyGateway";
+import { RazorpayCheckout } from "@/components/RazorpayCheckout";
 import { gateway } from "@/lib/payments";
 import { ensureGatewayOrder } from "@/lib/gateway-order";
 
@@ -15,7 +16,18 @@ export default async function PayPage({ params }: { params: Promise<{ orderId: s
   if (!order) notFound();
   if (!["PENDING_PAYMENT", "PAYMENT_FAILED"].includes(order.status)) redirect(`/orders/${order.id}`);
   // Every payment attempt for this order is made against one gateway order (D-053).
-  await ensureGatewayOrder(order);
-  if (gateway.name !== "dummy") throw new Error("Razorpay checkout arrives with plan item P1.1");
-  return <DummyGateway orderId={order.id} orderNumber={order.number} amount={formatINR(order.total)} failed={order.status === "PAYMENT_FAILED"} />;
+  const providerOrderId = await ensureGatewayOrder(order);
+  const checkout = gateway.checkout({ providerOrderId, amount: order.total });
+  const common = { orderId: order.id, orderNumber: order.number, amount: formatINR(order.total), failed: order.status === "PAYMENT_FAILED" };
+  if (checkout.provider === "dummy") return <DummyGateway {...common} />;
+  return (
+    <RazorpayCheckout
+      {...common}
+      keyId={checkout.keyId}
+      providerOrderId={checkout.providerOrderId}
+      amountPaise={checkout.amount}
+      testMode={checkout.testMode}
+      prefill={{ name: order.shipName, contact: user.phone }}
+    />
+  );
 }

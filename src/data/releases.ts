@@ -16,6 +16,17 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.8.0",
+    date: "2026-12-10",
+    title: "Razorpay payments (test mode)",
+    summary: "The payment page can now take payments through Razorpay: UPI, cards, net banking, wallets and pay later, in Razorpay's own secure window. It's switched on in test mode, so no real money moves yet.",
+    added: [
+      "Razorpay checkout on the payment page: customers choose \"Pay online\" or \"Cash on delivery\". Their name and phone number are filled in for them",
+      "If a payment fails, the customer can try again straight away in the same window, and the bank's reason shows in the order history",
+      "A \"Razorpay test mode\" notice on the payment page while test keys are in use",
+    ],
+  },
+  {
     version: "0.7.7",
     date: "2026-12-10",
     title: "No more duplicate orders",

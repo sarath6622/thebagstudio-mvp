@@ -1,5 +1,9 @@
 import "server-only";
-import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { randomBytes } from "crypto";
+import { hmac, safeEqual } from "./signing";
+import { RazorpayGateway } from "./razorpay";
+
+export { safeEqual };
 
 /**
  * Payment gateway abstraction (D-053). Shaped after Razorpay, the real gateway (plan P1):
@@ -19,8 +23,10 @@ import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 export type PaymentMethod = "UPI" | "CARD" | "NETBANKING" | "COD";
 export type OnlineMethod = Exclude<PaymentMethod, "COD">;
 
-/** What the browser needs to open checkout. Razorpay's variant arrives with P1.1. */
-export type CheckoutParams = { provider: "dummy"; providerOrderId: string; amount: number };
+/** What the browser needs to open checkout. Only Razorpay's key id is sent, never its secret. */
+export type CheckoutParams =
+  | { provider: "dummy"; providerOrderId: string; amount: number }
+  | { provider: "razorpay"; keyId: string; providerOrderId: string; amount: number; testMode: boolean };
 
 /** What the browser checkout hands back after a successful payment (Razorpay's handler response). */
 export type ReturnPayload = { providerOrderId: string; providerPaymentId: string; signature: string };
@@ -31,7 +37,8 @@ export type NormalizedPayment = {
   /** paise */
   amount: number;
   method: OnlineMethod | string;
-  status: "captured" | "authorized" | "failed";
+  /** Only "captured" means the money is ours. */
+  status: "created" | "authorized" | "captured" | "refunded" | "failed";
   error?: string;
 };
 
@@ -40,6 +47,8 @@ export type NormalizedEvent = { eventId: string; type: string; payment?: Normali
 export interface PaymentGateway {
   name: "dummy" | "razorpay";
   createOrder(o: { orderId: string; number: string; amount: number }): Promise<{ providerOrderId: string }>;
+  /** Whether a stored gateway order id was made by this gateway (not left over from another one). */
+  ownsOrderId(providerOrderId: string): boolean;
   /** Params for the browser checkout of an order that already has a gateway order. */
   checkout(o: { providerOrderId: string; amount: number }): CheckoutParams;
   verifyReturn(p: ReturnPayload): Promise<{ ok: true; payment: NormalizedPayment } | { ok: false; reason: string }>;
@@ -49,15 +58,6 @@ export interface PaymentGateway {
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
-
-const hmac = (secret: string, data: string) => createHmac("sha256", secret).update(data).digest("hex");
-
-/** Constant-time string compare (signatures). */
-export function safeEqual(a: string, b: string) {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const unb64 = <T>(s: string): T | null => {
@@ -100,6 +100,10 @@ export class DummyGateway implements PaymentGateway {
 
   async createOrder(o: { orderId: string; amount: number }) {
     return { providerOrderId: this.sign("dorder_", { o: o.orderId, a: o.amount } satisfies DummyOrder) };
+  }
+
+  ownsOrderId(id: string) {
+    return id.startsWith("dorder_");
   }
 
   checkout(o: { providerOrderId: string; amount: number }): CheckoutParams {
@@ -161,7 +165,7 @@ export class DummyGateway implements PaymentGateway {
 function pick(): PaymentGateway {
   const provider = (process.env.PAYMENT_PROVIDER ?? "dummy").toLowerCase();
   if (provider === "dummy") return new DummyGateway();
-  if (provider === "razorpay") throw new Error("PAYMENT_PROVIDER=razorpay arrives with plan item P1.1");
+  if (provider === "razorpay") return new RazorpayGateway();
   throw new Error(`Unknown PAYMENT_PROVIDER "${provider}"`);
 }
 

@@ -35,8 +35,8 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P0.5 | Reshape `PaymentGateway` interface for real gateways | Orders & payments foundation | ☑ 2026-12-10 · v0.7.6 · D-053 |
 | P0.6 | Idempotent "Place order" (no duplicate orders on double tap) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.7 · D-054 |
 | P0.7 | Remove client-trusted payment success (`completePayment` outcome) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.6 · D-053 (done with P0.5) |
-| P1.1 | Razorpay order creation + Checkout on `/pay` (test mode) | Razorpay | ☐ |
-| P1.2 | Server-side signature verification on return from checkout | Razorpay | ☐ |
+| P1.1 | Razorpay order creation + Checkout on `/pay` (test mode) | Razorpay | ☑ 2026-12-10 · v0.8.0 · D-055 |
+| P1.2 | Server-side signature verification on return from checkout | Razorpay | ☑ 2026-12-10 · v0.8.0 · D-055 |
 | P1.3 | `/api/webhooks/razorpay`: signed, idempotent webhook | Razorpay | ☐ |
 | P1.4 | Refunds from the admin order page (+ auto-refund on oversell) | Razorpay | ☐ |
 | P1.5 | Daily reconciliation job (our orders vs Razorpay payments) | Razorpay | ☐ |
@@ -186,6 +186,7 @@ The key secret never reaches the browser; only the key id does.
 - `/pay/[orderId]` loads Razorpay Checkout (`https://checkout.razorpay.com/v1/checkout.js`; allow it in the CSP, P2.7). Prefill
   name/phone. Keep the existing COD option on the page.
 - UPI intent works on mobile out of the box. Test it on a phone-sized viewport.
+- **Done 2026-12-10 (v0.8.0, D-055):** `src/lib/razorpay.ts` (`RazorpayGateway`, official SDK 2.9.8), `components/RazorpayCheckout.tsx`, `/pay` picks the component from `gateway.checkout()`. The gateway order id stays on `Order.gatewayOrderId` (D-053), not a `created` Payment row as sketched above: Payment rows are only for money that arrived. No CSP exists yet, so nothing to allow; P2.7 must allow `checkout.razorpay.com` (script + frame) and `api.razorpay.com` (frame, popup). Verified in Playwright at 390px against Razorpay **test** servers: net banking failure (recorded with the bank's reason, hold kept) → retry in the same window → success → PAID, `razorpay` Payment captured, stock taken once; COD on the new page; a leftover test-gateway id is replaced. Note: Razorpay refuses obviously fake phone numbers (9999999999, 9876543210), so the prefill is dropped for the demo admin; real numbers prefill.
 
 ### P1.2 Signature verification on return
 - The Checkout `handler` posts `razorpay_order_id`, `razorpay_payment_id` and `razorpay_signature` to a Server Action.
@@ -193,6 +194,7 @@ The key secret never reaches the browser; only the key id does.
   confirm `status === "captured"` (or capture it, depending on account settings; prefer auto-capture) and that the amount matches.
   Then `markOrderPaid`.
 - On failure or dismissal, show the existing failed/retry UI. The order stays `PAYMENT_FAILED`/`PENDING_PAYMENT` until expiry.
+- **Done 2026-12-10 with P1.1 (v0.8.0, D-055):** this path already existed from P0.5 (`confirmOnlinePayment` → `gateway.verifyReturn` → `markOrderPaid`); P1.1 added `RazorpayGateway.verifyReturn` (timing-safe HMAC with the key secret, then `payments.fetch`; amount must be INR and equal the order total in `markOrderPaid`). Unit tests: `src/lib/razorpay.test.ts`. **Auto-capture must stay on** in the Razorpay account (it is, verified: test payment arrived `captured`); an `authorized` payment is not treated as paid (TODO in `confirmOnlinePayment`; the webhook/reconciliation can capture later if ever needed).
 
 ### P1.3 Webhook `/api/webhooks/razorpay`
 - A route handler that reads the **raw** body (needed for the signature) and verifies the `X-Razorpay-Signature` HMAC with
