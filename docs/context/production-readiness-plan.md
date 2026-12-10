@@ -33,7 +33,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P0.3 | Single `markOrderPaid()`: the only code path that sets PAID | Orders & payments foundation | ☑ 2026-12-10 · v0.7.4 · D-051 |
 | P0.4 | `PaymentEvent` table (each gateway event processed once) + `Payment`/`Refund` ledger | Orders & payments foundation | ☑ 2026-12-10 · v0.7.5 · D-052 |
 | P0.5 | Reshape `PaymentGateway` interface for real gateways | Orders & payments foundation | ☑ 2026-12-10 · v0.7.6 · D-053 |
-| P0.6 | Idempotent "Place order" (no duplicate orders on double tap) | Orders & payments foundation | ☐ |
+| P0.6 | Idempotent "Place order" (no duplicate orders on double tap) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.7 · D-054 |
 | P0.7 | Remove client-trusted payment success (`completePayment` outcome) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.6 · D-053 (done with P0.5) |
 | P1.1 | Razorpay order creation + Checkout on `/pay` (test mode) | Razorpay | ☐ |
 | P1.2 | Server-side signature verification on return from checkout | Razorpay | ☐ |
@@ -162,6 +162,8 @@ to be written twice. All of P0 can be built and tested with the existing dummy g
 - **Problem:** a double tap or network retry on "Place order" can create two orders.
 - **Change:** generate an idempotency key when the checkout page renders (hidden input), and store it on `Order.checkoutKey String @unique`.
   On a duplicate, redirect to the existing order's `/pay` instead of creating a new one. Also disable the button while pending (UI).
+- **Done 2026-12-10 (v0.7.7, D-054):** as planned, plus: paid → order page; cancelled/expired → error + fresh key; concurrent duplicates handled by the unique index. Verified in Playwright by resending the real "Place order" request twice at the same moment as the original → 1 order, stock taken once, both copies redirected to its `/pay`; and the cancelled-order case.
+- **Phase P0 complete (2026-12-10, v0.7.2–v0.7.7).** Next: P1.1 Razorpay in test mode (needs the client's test Key ID / Key Secret / webhook secret in `.env.local`).
 
 ### P0.7 Remove client-trusted payment success
 - **Problem:** `completePayment(orderId, method, outcome)` (`src/actions/orders.ts:79`) accepts `"success"` from the browser.

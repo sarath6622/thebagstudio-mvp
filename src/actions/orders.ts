@@ -1,6 +1,8 @@
 "use server";
 
+import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -10,7 +12,7 @@ import { shippingFor } from "@/lib/money";
 import { gateway } from "@/lib/payments";
 import { orderNumber } from "@/lib/utils";
 import { logOrderEvent } from "@/lib/order-events";
-import { canTransition } from "@/lib/order-state";
+import { UNPAID_STATUSES, canTransition, isPaidStatus, type OrderStatus } from "@/lib/order-state";
 import { OrderTransitionError, transitionOrder } from "@/lib/order-transition";
 import { OutOfStockError, holdStock, holdUntil, releaseStock } from "@/lib/stock";
 import { expireStaleOrders } from "@/lib/order-expiry";
@@ -26,13 +28,40 @@ const addressSchema = z.object({
   pincode: z.string().trim().regex(/^\d{6}$/, "Enter a valid 6-digit PIN code"),
 });
 
-export type CheckoutState = { error?: string };
+/** `checkoutKey`: a fresh key for the form to use next (sent when the old one can't be reused). */
+export type CheckoutState = { error?: string; checkoutKey?: string };
+
+/**
+ * A "Place order" whose checkout key was already used (D-054): go to the order it created (payment if
+ * unpaid, the order page if paid). If that order was cancelled or expired, hand the form a fresh key so the
+ * next tap places a new order. Returns null if the key hasn't been used.
+ */
+async function resumeCheckout(key: string, userId: string): Promise<CheckoutState | null> {
+  const existing = await db.order.findUnique({ where: { checkoutKey: key }, select: { id: true, userId: true, status: true } });
+  if (!existing) return null;
+  if (existing.userId !== userId) return { error: "This checkout page is out of date. Please try again.", checkoutKey: randomUUID() };
+  if (UNPAID_STATUSES.includes(existing.status as OrderStatus)) redirect(`/pay/${existing.id}`);
+  if (isPaidStatus(existing.status)) redirect(`/orders/${existing.id}`);
+  return {
+    error: "Your earlier order from this page was cancelled or not paid in time. Tap the button again to place a new order.",
+    checkoutKey: randomUUID(),
+  };
+}
 
 export async function placeOrder(_: CheckoutState, form: FormData): Promise<CheckoutState> {
   const user = await requireUser("/checkout");
   const parsed = addressSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const a = parsed.data;
+
+  // Same checkout page submitted again (double tap, retry, second tab): don't make a second order.
+  // A page cached from before v0.7.7 has no key; it still works, just without this protection.
+  const key = z.string().uuid().safeParse(form.get("checkoutKey"));
+  const checkoutKey = key.success ? key.data : null;
+  if (checkoutKey) {
+    const resumed = await resumeCheckout(checkoutKey, user.id);
+    if (resumed) return resumed;
+  }
 
   // Put stock from expired holds back on sale before checking what's left (D-050).
   await expireStaleOrders();
@@ -59,6 +88,7 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
         data: {
           number: orderNumber(),
           userId: user.id,
+          checkoutKey,
           reservedUntil: holdUntil(),
           subtotal,
           shipping,
@@ -88,6 +118,11 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
     });
   } catch (e) {
     if (e instanceof OutOfStockError) return { error: e.message };
+    // Two submits with the same key at the same moment: the database kept the first; follow it.
+    if (checkoutKey && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const resumed = await resumeCheckout(checkoutKey, user.id);
+      if (resumed) return resumed;
+    }
     throw e;
   }
   revalidatePath("/", "layout");

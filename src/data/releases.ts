@@ -16,6 +16,18 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.7.7",
+    date: "2026-12-10",
+    title: "No more duplicate orders",
+    summary: "Tapping \"Continue to payment\" twice, or a slow connection sending it twice, now always makes just one order.",
+    fixed: [
+      "A double tap, a second browser tab or a slow connection could place the same order twice. Now the repeat goes to the order that was already placed",
+    ],
+    changed: [
+      "If a customer goes back to an old checkout page after that order was cancelled or expired, they're told so, and tapping the button again places a new order",
+    ],
+  },
+  {
     version: "0.7.6",
     date: "2026-12-10",
     title: "Payments are verified with the payment gateway",

@@ -149,6 +149,9 @@ model Order {
   /// The payment gateway's order id (Razorpay order_…), created when the payment page first opens (D-053).
   /// One per order; every payment attempt is made against it, and a returned payment must match it.
   gatewayOrderId String?    @unique
+  /// One-time key from the checkout page (D-054). A repeated "Place order" with the same key (double tap,
+  /// network retry, second tab) returns the order it already created instead of making another.
+  checkoutKey   String?     @unique
   subtotal      Int
   shipping      Int
   total         Int

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getCartLines } from "@/lib/cart";
@@ -68,6 +69,7 @@ export default async function CheckoutPage() {
       <h1 className="font-display text-2xl md:text-3xl font-bold mt-6">Delivery details</h1>
       <p className="text-sm text-muted mt-1">Where should we send your order?</p>
       <CheckoutForm
+        checkoutKey={randomUUID()}
         total={formatINR(total)}
         itemCount={itemCount}
         summary={summary}

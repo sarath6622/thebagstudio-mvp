@@ -16,11 +16,14 @@ type Defaults = Record<"name" | "phone" | "line1" | "line2" | "city" | "state" |
  * (the bottom nav is hidden on /checkout). `summary` is server-rendered by the page.
  */
 export function CheckoutForm({
+  checkoutKey,
   defaults,
   total,
   itemCount,
   summary,
 }: {
+  /** One-time key for this page (D-054): a repeated submit returns the same order. */
+  checkoutKey: string;
   defaults: Defaults;
   total: string;
   itemCount: number;
@@ -58,6 +61,7 @@ export function CheckoutForm({
 
   return (
     <form action={action} className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8 lg:items-start">
+      <input type="hidden" name="checkoutKey" value={state.checkoutKey ?? checkoutKey} />
       {/* Phones/tablets: order summary folds away above the form */}
       <details className="lg:hidden card mb-4 group">
         <summary className="flex items-center justify-between gap-3 p-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
