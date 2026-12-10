@@ -177,3 +177,18 @@ Client brief: heading font Montserrat; sub-heading font Montserrat / "Brittney" 
 - **Hero photo:** the banner's navy wall was recoloured to charcoal (only dark blue pixels; the blue bags kept their colour).
 - **Fonts:** next/font Montserrat (`--font-display`, applied to h1–h3 globally) and Poppins 400–700 (`--font-sans`).
 Rejected: "Brittney" (probably Brittany Signature, a paid script font: needs a licence and file). The data-viz blue (D-039) is unchanged: it has a meaning, not a brand role.
+
+**D-043 · Phone search: a magnifier that opens a row under the logo** (2026-12-09)
+To shorten the phone header, the always-visible search row became a magnifier icon. Version 1 grew the field across the logo row with a Cancel button; the user rejected it because the logo got hidden. Final version: the logo row stays as it is, and the icon toggles a collapsible row underneath (a `grid-rows` 0fr→1fr transition) with a small ✕ inside the field. It closes on submit, ✕, a second tap of the icon, Esc, and route change. The field is always mounted, so `focus()` runs inside the tap handler: iOS ignores programmatic focus outside a user gesture. Files: `MobileSearchProvider` / `MobileSearchToggle` / `MobileSearchRow` in `src/components/SearchBar.tsx`, wired in `Header.tsx`.
+
+**D-044 · Category pills follow Material filter-chip size** (2026-12-09)
+The user felt the pills were too big (36px tall, 14px text). They are now 32px with 13px text and 8px gaps (Material filter chip; shopping apps use about 30–32px). A `::before` extends each pill's tap area to the 48px strip height (Material asks for 48dp, Apple for 44pt), so they look smaller but are easier to hit. File: `src/components/CategoryStrip.tsx`.
+
+**D-045 · Instant navigation feedback: route loading.tsx + an optimistic tab bar** (2026-12-10)
+Symptom: on phones, tapping the bottom nav (mostly when logged in) gave no feedback until the next page arrived. Cause: the root layout reads the session cookie and the cart, so every store route is dynamic. Next.js only prefetches a dynamic route down to its nearest `loading.tsx`, and there were none, so each tap waited a full server render (Vercel function + Neon). Fix:
+- `loading.tsx` skeletons for `/` (root; also the fallback for routes without their own), `/products`, `/products/[slug]`, `/cart`, `/account`, `/orders` and `/community`, built from `Sk`/`CardSk` in `src/components/Skeleton.tsx`. These shells are prefetched, so a tap swaps to them at once.
+- `BottomNav` marks the tapped tab active immediately (`tapped` state, reset on pathname change) and scales the icon on press.
+Measured on a production build (`next start`, 400 ms emulated latency, signed-in customer): before, about 800 ms of nothing per tap; after, tab plus skeleton in 15–70 ms, and the page in about 450 ms (the prefetched shell also saves a round trip).
+Gotchas:
+- `npm run dev` never prefetches, so it can't show this improvement; measure on a production build in a scratch copy.
+- Entering `/admin` from the store briefly shows the root (home-shaped) skeleton, because the admin layout is a new segment under the root boundary. That's acceptable for an admin-only path; a `(store)` route group would scope it if it ever matters.

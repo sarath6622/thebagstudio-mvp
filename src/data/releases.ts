@@ -16,6 +16,17 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.7.1",
+    date: "2026-12-10",
+    title: "Faster-feeling taps on phones",
+    fixed: [
+      "Tapping Home, Shop, Community, Cart or You in the bottom bar now responds straight away. The tab lights up and an outline of the page appears at once, instead of nothing happening until the page had loaded (most noticeable when logged in)",
+    ],
+    changed: [
+      "Shop, product, cart, account, orders and community pages show a light placeholder while they load, so every tap on a link gives instant feedback",
+    ],
+  },
+  {
     version: "0.7.0",
     date: "2026-12-10",
     title: "New brand look: TBS yellow and charcoal",
