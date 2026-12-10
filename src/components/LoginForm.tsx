@@ -4,11 +4,23 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Smartphone } from "lucide-react";
 import { requestOtp, verifyOtpAction, saveName } from "@/actions/auth";
+import { useTurnstile } from "./Turnstile";
 
 type Step = "phone" | "otp" | "name";
 const RESEND_SECONDS = 30;
 
-export function LoginForm({ next, loggedIn }: { next: string; loggedIn: boolean }) {
+/** The CAPTCHA widget lives here, outside the steps, so it stays mounted for "Resend" too. */
+export function LoginForm({ next, loggedIn, turnstileSiteKey }: { next: string; loggedIn: boolean; turnstileSiteKey: string | null }) {
+  const { ref, getToken } = useTurnstile(turnstileSiteKey);
+  return (
+    <>
+      <LoginSteps next={next} loggedIn={loggedIn} getToken={getToken} />
+      <div ref={ref} className="flex justify-center empty:hidden mt-4" />
+    </>
+  );
+}
+
+function LoginSteps({ next, loggedIn, getToken }: { next: string; loggedIn: boolean; getToken: () => Promise<string | null> }) {
   const router = useRouter();
   const [wasLoggedInOnArrival] = useState(loggedIn);
   const [step, setStep] = useState<Step>("phone");
@@ -39,7 +51,8 @@ export function LoginForm({ next, loggedIn }: { next: string; loggedIn: boolean 
   const send = () =>
     start(async () => {
       setError("");
-      const res = await requestOtp(phone);
+      const token = await getToken();
+      const res = await requestOtp(phone, token ?? undefined);
       if (!res.ok) return setError(res.error);
       setMasked(res.masked);
       setDevCode(res.devCode);

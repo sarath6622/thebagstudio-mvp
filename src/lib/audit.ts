@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { headers } from "next/headers";
 import { db } from "./db";
 import { getUser } from "./auth";
+import { clientIp } from "./client-ip";
 
 /**
  * The admin audit log (D-061, plan P2.3). `audit()` is called after an admin change succeeds, by the action
@@ -35,7 +36,7 @@ export async function audit(entry: AuditEntry) {
         summary: entry.summary.slice(0, 500),
         before: json(entry.before),
         after: json(entry.after),
-        ip: (h.get("x-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip") || null)?.slice(0, 64),
+        ip: clientIp(h),
         userAgent: h.get("user-agent")?.slice(0, 300) ?? null,
       },
     });

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { normalizePhone, isAdminPhone, maskPhone } from "@/lib/phone";
@@ -10,6 +11,9 @@ import { endSession, getSession, requireUser, revokeSessions, startSession } fro
 import { mergeGuestCart } from "@/lib/cart";
 import { isAdminRole } from "@/lib/roles";
 import { audit } from "@/lib/audit";
+import { clientIp } from "@/lib/client-ip";
+import { verifyTurnstile } from "@/lib/turnstile";
+import { checkSendLimits, checkVerifyLimit, countDailySend } from "@/lib/otp-limits";
 
 /**
  * Admins live in the database (D-060). ADMIN_PHONES only seeds the first owner: while the store has no
@@ -30,11 +34,23 @@ export type OtpRequestResult =
   | { ok: true; phone: string; masked: string; devCode?: string }
   | { ok: false; error: string };
 
-export async function requestOtp(rawPhone: string): Promise<OtpRequestResult> {
+/**
+ * Send a login code. Checks, cheapest first (D-062): Indian mobile number → CAPTCHA (when configured) →
+ * per-IP / per-network limits → per-phone limits (otp.ts) → the store's daily SMS cap → send.
+ */
+export async function requestOtp(rawPhone: string, captchaToken?: string): Promise<OtpRequestResult> {
   const phone = normalizePhone(rawPhone);
-  if (!phone) return { ok: false, error: "Enter a valid 10-digit mobile number." };
+  if (!phone) return { ok: false, error: "Enter a valid 10-digit Indian mobile number." };
+  const ip = clientIp(await headers());
+  const human = await verifyTurnstile(captchaToken, ip);
+  if (!human.ok) return human;
+  const byIp = await checkSendLimits(ip);
+  if (!byIp.ok) return byIp;
   const res = await issueOtp(phone);
   if (!res.ok) return res;
+  const staff = await isStaffPhone(phone);
+  const cap = await countDailySend(staff);
+  if (!cap.ok) return cap;
   try {
     await sms.sendOtp(phone, res.code);
   } catch (e) {
@@ -42,7 +58,7 @@ export async function requestOtp(rawPhone: string): Promise<OtpRequestResult> {
     return { ok: false, error: "We couldn't send the SMS right now. Please try again in a minute." };
   }
   // Never put an admin's code on screen in production, even if dev mode is left on by mistake.
-  const showCode = otpDevMode() && !(process.env.NODE_ENV === "production" && (await isStaffPhone(phone)));
+  const showCode = otpDevMode() && !(process.env.NODE_ENV === "production" && staff);
   return { ok: true, phone, masked: maskPhone(phone), devCode: showCode ? res.code : undefined };
 }
 
@@ -51,6 +67,8 @@ export type OtpVerifyResult = { ok: true; isNew: boolean } | { ok: false; error:
 export async function verifyOtpAction(phone: string, code: string): Promise<OtpVerifyResult> {
   const normalized = normalizePhone(phone);
   if (!normalized || !/^\d{6}$/.test(code)) return { ok: false, error: "Enter the 6-digit OTP." };
+  const limit = await checkVerifyLimit(clientIp(await headers()));
+  if (!limit.ok) return limit;
   const res = await verifyOtp(normalized, code, { allowAdminPin: otpDevMode() && (await isStaffPhone(normalized)) });
   if (!res.ok) return res;
 

@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "./db";
 import { isAdminRole } from "./roles";
+import { clientIp } from "./client-ip";
 import { LEGACY_SESSION_COOKIE, SESSION_COOKIE, SESSION_IDLE_DAYS, SESSION_MAX_DAYS } from "./session";
 
 /**
@@ -123,7 +124,7 @@ export async function startSession(user: { id: string }) {
       tokenHash: hashToken(token),
       userId: user.id,
       expiresAt: new Date(Date.now() + SESSION_IDLE_DAYS * DAY),
-      ip: (h.get("x-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip") || null)?.slice(0, 64),
+      ip: clientIp(h),
       userAgent: h.get("user-agent")?.slice(0, 300) ?? null,
     },
   });

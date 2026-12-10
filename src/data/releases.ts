@@ -16,6 +16,18 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.12.0",
+    date: "2026-12-10",
+    title: "Protection against login-code abuse",
+    summary: "Every login code is a paid text message. Bots that request codes for thousands of numbers to run up the bill are now stopped, while real customers log in as before.",
+    added: [
+      "A quiet bot check (Cloudflare Turnstile) on the login page. Most people never see it; a few may be asked to tick a box. Switched on once the shop's Cloudflare keys are added",
+      "Limits per internet connection: 10 login codes an hour and 30 a day from one address, 60 an hour from one network",
+      "A daily limit on login texts for the whole store (300 by default). When reached, customers see \"try again later today\", admins can still log in, and the dashboard shows a red notice",
+      "Limits on how many codes can be tried from one connection",
+    ],
+  },
+  {
     version: "0.11.0",
     date: "2026-12-10",
     title: "Activity log",

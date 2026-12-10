@@ -10,6 +10,7 @@ import { RevenueChart, type DayPoint } from "@/components/admin/RevenueChart";
 import { OrderFunnel, Panel, RankList } from "@/components/admin/charts";
 import { PageHeader, Table } from "@/components/admin/table/ui";
 import { requireAdmin } from "@/lib/auth";
+import { otpSendsToday } from "@/lib/otp-limits";
 
 const DAY = 86_400_000;
 const RANGES = { "7d": 7, "30d": 30, "90d": 90 } as const;
@@ -28,6 +29,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const prevStart = new Date(start.getTime() - days * DAY);
   const fromYmd = istYmd(start);
   const ordersLink = (extra: string) => `/admin/orders?from=${fromYmd}&to=${todayYmd}${extra}`;
+  const otp = await otpSendsToday();
 
   const [orders, prev, newCustomers, prevCustomers, toShip, unpaid, outOfStock, lowStock, recent, refundsToCheck, paymentIssues] = await Promise.all([
     db.order.findMany({
@@ -116,6 +118,17 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
           </>
         }
       />
+
+      {otp.sent >= otp.cap && (
+        <div role="alert" className="mb-4 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <AlertTriangle className="size-4 shrink-0" />
+          <span>
+            <span className="font-semibold">Login codes are paused until midnight.</span> Today&apos;s limit of {otp.cap} text messages was reached, so new
+            customers can&apos;t log in (admins still can). If this isn&apos;t a busy sale day, it may be bots running up the SMS bill. Raise the limit
+            with OTP_DAILY_CAP if needed.
+          </span>
+        </div>
+      )}
 
       {paymentIssues > 0 && (
         <Link href="/admin/payments" role="alert" className="mb-4 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm hover:border-red-400">

@@ -91,6 +91,16 @@ model AuditLog {
   @@index([actorId, at])
 }
 
+/// Fixed-window counters for rate limits (D-062): one row per (limit, who, window), e.g.
+/// "otp-send:ip:1.2.3.4:4821" → 3. Incremented atomically; rows past `resetAt` are pruned daily.
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
 model OtpCode {
   id        String   @id @default(cuid())
   phone     String
