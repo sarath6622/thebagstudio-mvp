@@ -16,6 +16,18 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.11.0",
+    date: "2026-12-10",
+    title: "Activity log",
+    summary: "The owner can now see everything done in the admin: who changed what, when, and from where.",
+    added: [
+      "\"Activity log\" in the admin (owners only): every product, price, stock, category, order, review and refund change, with who made it and when. Edits show exactly what changed, e.g. price ₹2,499 → ₹2,299",
+      "CSV downloads are logged with how many customers or orders they contained, since they contain personal details",
+      "Admin sign-ins, wrong authenticator codes, backup code use and admin changes are logged too. \"Needs attention\" shows exports, wrong codes, refunds, deletions and admin changes",
+      "Filter by area, admin and date, or search",
+    ],
+  },
+  {
     version: "0.10.0",
     date: "2026-12-10",
     title: "Two-step login for the admin",

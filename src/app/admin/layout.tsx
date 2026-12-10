@@ -15,7 +15,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   ]);
   return (
     <div className="min-h-dvh bg-cream md:pl-64 print:pl-0">
-      <AdminSidebar user={{ name: user.name, phone: user.phone }} badges={{ orders: toShip, products: outOfStock, unpaid, payments: paymentIssues }} />
+      <AdminSidebar user={{ name: user.name, phone: user.phone, role: user.role }} badges={{ orders: toShip, products: outOfStock, unpaid, payments: paymentIssues }} />
       <div className="px-4 py-5 md:px-8 md:py-8 max-w-[1680px]">{children}</div>
       <StepUpDialog />
     </div>

@@ -9,6 +9,7 @@ import { sms, otpDevMode } from "@/lib/sms";
 import { endSession, getSession, requireUser, revokeSessions, startSession } from "@/lib/auth";
 import { mergeGuestCart } from "@/lib/cart";
 import { isAdminRole } from "@/lib/roles";
+import { audit } from "@/lib/audit";
 
 /**
  * Admins live in the database (D-060). ADMIN_PHONES only seeds the first owner: while the store has no
@@ -63,6 +64,7 @@ export async function verifyOtpAction(phone: string, code: string): Promise<OtpV
     // Role changed: sessions signed in before it end (D-059).
     await revokeSessions(user.id);
   }
+  if (becomeOwner) await audit({ action: "admin.owner_setup", entity: "admin", entityId: user.id, summary: `${normalized} became the store's first owner (listed in ADMIN_PHONES, no owner yet)`, after: { role: "OWNER" } });
   await startSession(user);
   await mergeGuestCart(user.id);
   return { ok: true, isNew: isNew || !user.name };

@@ -1,4 +1,5 @@
 import { hasRecentStepUp, requireAdmin } from "@/lib/auth";
+import { audit } from "@/lib/audit";
 import { customerRows } from "@/lib/admin-customers";
 import { istYmd } from "@/lib/admin-data";
 
@@ -7,6 +8,9 @@ export async function GET(req: Request) {
   // Customer data leaving the store: the authenticator code must have been entered in the last 5 minutes (D-060).
   if (!(await hasRecentStepUp())) return new Response("Enter your authenticator code first: use the Export button in the admin.", { status: 403 });
   const { rows } = await customerRows(Object.fromEntries(new URL(req.url).searchParams));
+  const filters = Object.entries(Object.fromEntries(new URL(req.url).searchParams)).filter(([k, v]) => v && k !== "ids");
+  const filterText = filters.length ? ` (filters: ${filters.map(([k, v]) => `${k}=${v}`).join(", ")})` : "";
+  await audit({ action: "export.customers", entity: "export", summary: `Downloaded ${rows.length} customers as CSV, with names and phones${filterText}`, after: { count: rows.length, filters: Object.fromEntries(filters) } });
   const header = ["Name", "Phone", "City", "Paid orders", "All orders", "Total spent", "Average order", "Last order", "Joined", "Reviews"];
   const lines = rows.map((r) => [
     r.name ?? "", r.phone, r.city ?? "", r.orders, r.allOrders, (r.spent / 100).toFixed(2), (r.avg / 100).toFixed(2),

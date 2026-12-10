@@ -16,6 +16,9 @@ import { markOrderPaid } from "@/lib/mark-paid";
 import { RefundError, requestRefund, syncLedgerForStatus } from "@/lib/ledger";
 import { MANUAL_PROVIDERS, recordManualRefund, retryRefund, sendPendingRefunds, sendRefund } from "@/lib/refunds";
 import { reconcilePayments } from "@/lib/reconcile";
+import { audit } from "@/lib/audit";
+import { changes, describeChanges } from "@/lib/audit-diff";
+import { formatINR } from "@/lib/money";
 
 /** `warning`: it worked, but something needs the admin's attention (shown, without undoing the change). */
 export type FormState = { error?: string; ok?: boolean; warning?: string; needsCode?: boolean };
@@ -91,7 +94,10 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
     active: p.active === "on",
   };
 
+  const imageNote = [newImages.length && `${newImages.length} photo(s) added`, removeIds.length && `${removeIds.length} removed`].filter(Boolean).join(", ");
   if (id) {
+    const before = await db.product.findUnique({ where: { id }, select: { name: true, description: true, brand: true, categoryId: true, price: true, mrp: true, stock: true, color: true, material: true, capacity: true, featured: true, active: true } });
+    if (!before) return { error: "Product not found." };
     if (removeIds.length) await db.productImage.deleteMany({ where: { id: { in: removeIds }, productId: id } });
     const count = await db.productImage.count({ where: { productId: id } });
     await db.product.update({
@@ -102,14 +108,21 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
         images: { create: newImages.map((url, i) => ({ url, sortOrder: count + i })) },
       },
     });
+    const diff = changes(before, data);
+    await audit({
+      action: "product.update", entity: "product", entityId: id,
+      summary: `Edited “${data.name}”: ${[diff && describeChanges(diff), imageNote].filter(Boolean).join("; ") || "saved without changes"}`,
+      before: diff?.before, after: diff?.after,
+    });
   } else {
-    await db.product.create({
+    const created = await db.product.create({
       data: {
         ...data,
         slug: await uniqueSlug(p.name),
         images: { create: newImages.map((url, i) => ({ url, sortOrder: i })) },
       },
     });
+    await audit({ action: "product.create", entity: "product", entityId: created.id, summary: `Added product “${data.name}” at ${formatINR(data.price)}, stock ${data.stock}`, after: data });
   }
   revalidatePath("/", "layout");
   redirect("/admin/products");
@@ -118,10 +131,17 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
 export async function deleteProduct(id: string): Promise<FormState> {
   await requireAdmin();
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
+  const product = await db.product.findUnique({ where: { id }, select: { name: true, price: true, stock: true, active: true } });
+  if (!product) return { error: "Product not found." };
   const ordered = await db.orderItem.count({ where: { productId: id } });
   // Keep products with order history (archive instead) so past orders stay intact.
   if (ordered) await db.product.update({ where: { id }, data: { active: false } });
   else await db.product.delete({ where: { id } });
+  await audit(
+    ordered
+      ? { action: "product.archive", entity: "product", entityId: id, summary: `Hid “${product.name}” from the store (it has orders, so it wasn't deleted)`, before: { active: product.active }, after: { active: false } }
+      : { action: "product.delete", entity: "product", entityId: id, summary: `Deleted product “${product.name}”`, before: product },
+  );
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -156,8 +176,16 @@ export async function saveCategory(_: FormState, form: FormData): Promise<FormSt
     sortOrder: c.sortOrder,
     ...(image ? { image } : {}),
   };
-  if (id) await db.category.update({ where: { id }, data });
-  else await db.category.create({ data });
+  if (id) {
+    const before = await db.category.findUnique({ where: { id }, select: { name: true, slug: true, description: true, parentId: true, sortOrder: true, image: true } });
+    if (!before) return { error: "Category not found." };
+    await db.category.update({ where: { id }, data });
+    const diff = changes(before, data);
+    await audit({ action: "category.update", entity: "category", entityId: id, summary: `Edited category “${data.name}”: ${describeChanges(diff)}`, before: diff?.before, after: diff?.after });
+  } else {
+    const created = await db.category.create({ data });
+    await audit({ action: "category.create", entity: "category", entityId: created.id, summary: `Added category “${data.name}”`, after: data });
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -169,7 +197,8 @@ export async function deleteCategory(id: string): Promise<FormState> {
     db.category.count({ where: { parentId: id } }),
   ]);
   if (products || children) return { error: "Move or delete its products and sub-categories first." };
-  await db.category.delete({ where: { id } });
+  const cat = await db.category.delete({ where: { id } });
+  await audit({ action: "category.delete", entity: "category", entityId: id, summary: `Deleted category “${cat.name}”`, before: { name: cat.name, slug: cat.slug } });
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -190,6 +219,7 @@ export async function updateOrderStatus(orderId: string, status: string, paidNot
   if (status === "PAID" && !REVENUE_STATUSES.includes(order.status)) {
     const res = await markOrderPaid({ orderId, amount: order.total, source: "admin", note: paidNote, adminId: admin.id });
     if (!res.ok) return { error: res.message };
+    await auditStatus(order, status, `paid by hand: ${paidNote ?? "no note"}`);
     revalidateOrder(orderId);
     return { ok: true };
   }
@@ -210,6 +240,7 @@ export async function updateOrderStatus(orderId: string, status: string, paidNot
     if (e instanceof OutOfStockError) return { error: `Not enough stock of “${e.itemName}” to confirm this order.` };
     return { error: (e as Error).message };
   }
+  await auditStatus(order, status);
   // Cancelled with online payments: send their refunds now (after the transaction, D-057).
   if (status === "CANCELLED") {
     const sent = await sendPendingRefunds(orderId);
@@ -219,6 +250,15 @@ export async function updateOrderStatus(orderId: string, status: string, paidNot
   }
   revalidateOrder(orderId);
   return { ok: true };
+}
+
+async function auditStatus(order: { id: string; number: string; status: string; total: number }, to: string, note?: string) {
+  const label = (s: string) => ORDER_STATUS_LABEL[s] ?? s;
+  await audit({
+    action: "order.status", entity: "order", entityId: order.id,
+    summary: `Order ${order.number} (${formatINR(order.total)}): ${label(order.status)} → ${label(to)}${note ? ` (${note})` : ""}`,
+    before: { status: order.status }, after: { status: to },
+  });
 }
 
 const shippingSchema = z.object({
@@ -252,6 +292,14 @@ export async function updateShipping(orderId: string, _: FormState, form: FormDa
   } catch (e) {
     return { error: (e as Error).message };
   }
+  if (changed || ship) {
+    const diff = changes({ courier: order.courier, trackingNumber: order.trackingNumber }, { courier: blank(courier), trackingNumber: blank(trackingNumber) });
+    await audit({
+      action: "order.shipping", entity: "order", entityId: orderId,
+      summary: `Order ${order.number}: ${[diff && describeChanges(diff), ship && "marked shipped"].filter(Boolean).join("; ")}`,
+      before: { ...diff?.before, ...(ship ? { status: order.status } : {}) }, after: { ...diff?.after, ...(ship ? { status: "SHIPPED" } : {}) },
+    });
+  }
   revalidateOrder(orderId);
   return { ok: true };
 }
@@ -259,7 +307,12 @@ export async function updateShipping(orderId: string, _: FormState, form: FormDa
 export async function saveAdminNote(orderId: string, _: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
   const note = String(form.get("note") ?? "").trim().slice(0, 2000);
+  const before = await db.order.findUnique({ where: { id: orderId }, select: { number: true, adminNote: true } });
+  if (!before) return { error: "Order not found" };
   await db.order.update({ where: { id: orderId }, data: { adminNote: note || null } });
+  if ((before.adminNote ?? "") !== note) {
+    await audit({ action: "order.note", entity: "order", entityId: orderId, summary: `Order ${before.number}: admin note ${note ? "updated" : "cleared"}`, before: { adminNote: before.adminNote }, after: { adminNote: note || null } });
+  }
   revalidatePath(`/admin/orders/${orderId}`);
   return { ok: true };
 }
@@ -267,7 +320,12 @@ export async function saveAdminNote(orderId: string, _: FormState, form: FormDat
 export async function updateStock(productId: string, stock: number): Promise<FormState> {
   await requireAdmin();
   if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) return { error: "Enter a whole number, 0 or more" };
+  const before = await db.product.findUnique({ where: { id: productId }, select: { name: true, stock: true } });
+  if (!before) return { error: "Product not found." };
   await db.product.update({ where: { id: productId }, data: { stock } });
+  if (before.stock !== stock) {
+    await audit({ action: "product.stock", entity: "product", entityId: productId, summary: `Stock of “${before.name}”: ${before.stock} → ${stock}`, before: { stock: before.stock }, after: { stock } });
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -280,7 +338,8 @@ function revalidateOrder(orderId: string) {
 
 export async function setReviewHidden(reviewId: string, hidden: boolean) {
   await requireAdmin();
-  const review = await db.review.update({ where: { id: reviewId }, data: { hidden }, include: { product: true } });
+  const review = await db.review.update({ where: { id: reviewId }, data: { hidden }, include: { product: true, user: { select: { name: true, phone: true } } } });
+  await audit({ action: hidden ? "review.hide" : "review.show", entity: "review", entityId: reviewId, summary: `${hidden ? "Hid" : "Showed"} a ${review.rating}★ review by ${review.user.name ?? review.user.phone} on “${review.product.name}”`, after: { hidden } });
   await refreshRating(review.productId);
   revalidatePath(`/products/${review.product.slug}`);
   revalidatePath("/admin/reviews");
@@ -290,7 +349,12 @@ export async function setReviewHidden(reviewId: string, hidden: boolean) {
 export async function deleteReview(reviewId: string): Promise<FormState> {
   await requireAdmin();
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
-  const review = await db.review.delete({ where: { id: reviewId }, include: { product: true } });
+  const review = await db.review.delete({ where: { id: reviewId }, include: { product: true, user: { select: { name: true, phone: true } } } });
+  await audit({
+    action: "review.delete", entity: "review", entityId: reviewId,
+    summary: `Deleted a ${review.rating}★ review by ${review.user.name ?? review.user.phone} on “${review.product.name}”`,
+    before: { rating: review.rating, title: review.title, body: review.body, userId: review.userId, productId: review.productId },
+  });
   await refreshRating(review.productId);
   revalidatePath(`/products/${review.product.slug}`);
   revalidatePath("/admin/reviews");
@@ -325,7 +389,8 @@ export async function bulkOrderStatus(ids: string[], status: string, paidNote?: 
 
 export async function setProductFlag(id: string, field: "active" | "featured", value: boolean): Promise<FormState> {
   await requireAdmin();
-  await db.product.update({ where: { id }, data: { [field]: value } });
+  const p = await db.product.update({ where: { id }, data: { [field]: value }, select: { name: true } });
+  await audit({ action: `product.${field}`, entity: "product", entityId: id, summary: `“${p.name}”: ${field === "active" ? (value ? "shown in store" : "hidden from store") : value ? "featured" : "no longer featured"}`, after: { [field]: value } });
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -341,11 +406,14 @@ export async function bulkProducts(ids: string[], op: "show" | "hide" | "feature
       if (ordered) { await db.product.update({ where: { id }, data: { active: false } }); archived++; }
       else { await db.product.delete({ where: { id } }); deleted++; }
     }
+    await audit({ action: "product.bulk_delete", entity: "product", summary: `Bulk delete: ${deleted} products deleted${archived ? `, ${archived} hidden instead (they have orders)` : ""}`, before: { ids: where.id.in } });
     revalidatePath("/", "layout");
     return { ok: true, message: `${deleted} deleted${archived ? `, ${archived} hidden instead (they have orders)` : ""}.` };
   }
   const data = { show: { active: true }, hide: { active: false }, feature: { featured: true }, unfeature: { featured: false } }[op];
   const r = await db.product.updateMany({ where, data });
+  const verb = { show: "shown in store", hide: "hidden from store", feature: "featured", unfeature: "unfeatured" }[op];
+  await audit({ action: `product.bulk_${op}`, entity: "product", summary: `Bulk: ${r.count} ${r.count === 1 ? "product" : "products"} ${verb}`, after: { ids: where.id.in, ...data } });
   revalidatePath("/", "layout");
   return { ok: true, message: `${r.count} ${r.count === 1 ? "product" : "products"} updated.` };
 }
@@ -354,9 +422,14 @@ export async function bulkReviews(ids: string[], op: "show" | "hide" | "delete")
   await requireAdmin();
   if (op === "delete" && !(await hasRecentStepUp())) return NEEDS_CODE;
   const list = ids.slice(0, MAX_BULK);
-  const reviews = await db.review.findMany({ where: { id: { in: list } }, select: { productId: true } });
+  const reviews = await db.review.findMany({ where: { id: { in: list } }, select: { id: true, productId: true, rating: true, body: true, userId: true } });
   if (op === "delete") await db.review.deleteMany({ where: { id: { in: list } } });
   else await db.review.updateMany({ where: { id: { in: list } }, data: { hidden: op === "hide" } });
+  await audit({
+    action: `review.bulk_${op}`, entity: "review",
+    summary: `Bulk: ${reviews.length} ${reviews.length === 1 ? "review" : "reviews"} ${op === "delete" ? "deleted" : op === "hide" ? "hidden" : "shown"}`,
+    ...(op === "delete" ? { before: { reviews } } : { after: { ids: reviews.map((r) => r.id), hidden: op === "hide" } }),
+  });
   for (const pid of new Set(reviews.map((r) => r.productId))) await refreshRating(pid);
   revalidatePath("/", "layout");
   return { ok: true, message: `${reviews.length} ${reviews.length === 1 ? "review" : "reviews"} ${op === "delete" ? "deleted" : op === "hide" ? "hidden" : "shown"}.` };
@@ -380,7 +453,7 @@ export async function refundPayment(paymentId: string, _: FormState, form: FormD
   const parsed = refundSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const amount = Math.round(Number(parsed.data.amount) * 100);
-  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { orderId: true, provider: true } });
+  const payment = await db.payment.findUnique({ where: { id: paymentId }, select: { orderId: true, provider: true, order: { select: { number: true } } } });
   if (!payment) return { error: "Payment not found." };
   let refund;
   try {
@@ -390,7 +463,13 @@ export async function refundPayment(paymentId: string, _: FormState, form: FormD
     throw e;
   }
   if (!refund) return { error: "Nothing left to refund on this payment." };
-  const res = MANUAL_PROVIDERS.includes(payment.provider) ? await recordManualRefund(refund.id, parsed.data.reason) : await sendRefund(refund.id);
+  const manual = MANUAL_PROVIDERS.includes(payment.provider);
+  const res = manual ? await recordManualRefund(refund.id, parsed.data.reason) : await sendRefund(refund.id);
+  await audit({
+    action: "refund.create", entity: "payment", entityId: paymentId,
+    summary: `Refund of ${formatINR(amount)} on order ${payment.order.number}${manual ? " (cash, paid back by the shop)" : ""}: ${parsed.data.reason}${res.ok ? "" : ` (not sent: ${res.error})`}`,
+    after: { refundId: refund.id, amount, reason: parsed.data.reason, provider: payment.provider, sent: res.ok },
+  });
   revalidateOrder(payment.orderId);
   if (!res.ok) return { ok: true, warning: `Refund recorded but not sent: ${res.error} Retry it from the Payment box.` };
   return { ok: true };
@@ -400,9 +479,10 @@ export async function refundPayment(paymentId: string, _: FormState, form: FormD
 export async function retryRefundAction(refundId: string): Promise<FormState> {
   await requireAdmin();
   if (!(await hasRecentStepUp())) return NEEDS_CODE;
-  const r = await db.refund.findUnique({ where: { id: refundId }, select: { payment: { select: { orderId: true } } } });
+  const r = await db.refund.findUnique({ where: { id: refundId }, select: { amount: true, payment: { select: { id: true, orderId: true, order: { select: { number: true } } } } } });
   if (!r) return { error: "Refund not found." };
   const res = await retryRefund(refundId);
+  await audit({ action: "refund.retry", entity: "payment", entityId: r.payment.id, summary: `Sent again: refund of ${formatINR(r.amount)} on order ${r.payment.order.number}${res.ok ? "" : ` (failed: ${res.error})`}`, after: { refundId, ok: res.ok } });
   revalidateOrder(r.payment.orderId);
   return res.ok ? { ok: true } : { error: res.error };
 }
@@ -412,7 +492,7 @@ export async function markRefundPaidBack(refundId: string, note: string): Promis
   await requireAdmin();
   const text = note.trim().slice(0, 200);
   if (text.length < 3) return { error: "Say how it was paid back, e.g. Cash at the shop · UPI ref 1234" };
-  const r = await db.refund.findUnique({ where: { id: refundId }, select: { payment: { select: { orderId: true } } } });
+  const r = await db.refund.findUnique({ where: { id: refundId }, select: { amount: true, payment: { select: { id: true, orderId: true, order: { select: { number: true } } } } } });
   if (!r) return { error: "Refund not found." };
   try {
     await recordManualRefund(refundId, text);
@@ -420,6 +500,7 @@ export async function markRefundPaidBack(refundId: string, note: string): Promis
     if (e instanceof RefundError) return { error: e.message };
     throw e;
   }
+  await audit({ action: "refund.paid_back", entity: "payment", entityId: r.payment.id, summary: `Marked paid back: ${formatINR(r.amount)} on order ${r.payment.order.number} (${text})`, after: { refundId, note: text } });
   revalidateOrder(r.payment.orderId);
   return { ok: true };
 }
@@ -430,6 +511,7 @@ export async function markRefundPaidBack(refundId: string, note: string): Promis
 export async function runPaymentCheck(): Promise<FormState & { summary?: string }> {
   await requireAdmin();
   const run = await reconcilePayments({ trigger: "admin" });
+  await audit({ action: "payments.check", entity: "payment", summary: run.error ? `Ran the payment check: it stopped (${run.error})` : `Ran the payment check: ${run.checked} payments, ${run.fixed} fixed, ${run.issues} new issues` });
   revalidatePath("/admin", "layout");
   if (run.error) return { error: `The check stopped: ${run.error}` };
   return { ok: true, summary: `Checked ${run.checked} payments · ${run.fixed} fixed · ${run.issues} new issues.` };
@@ -440,7 +522,9 @@ export async function resolvePaymentIssue(id: string, note: string): Promise<For
   const admin = await requireAdmin();
   const text = note.trim().slice(0, 300);
   if (text.length < 3) return { error: "Add a note saying what you did." };
-  await db.paymentIssue.updateMany({ where: { id, status: "open" }, data: { status: "resolved", resolvedNote: text, resolvedBy: admin.id, resolvedAt: new Date() } });
+  const issue = await db.paymentIssue.findUnique({ where: { id }, select: { message: true } });
+  const res = await db.paymentIssue.updateMany({ where: { id, status: "open" }, data: { status: "resolved", resolvedNote: text, resolvedBy: admin.id, resolvedAt: new Date() } });
+  if (res.count) await audit({ action: "payments.resolve_issue", entity: "payment", entityId: id, summary: `Resolved a payment issue: ${text} (${issue?.message ?? ""})` });
   revalidatePath("/admin", "layout");
   return { ok: true };
 }

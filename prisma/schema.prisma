@@ -69,6 +69,28 @@ model Session {
   @@index([expiresAt])
 }
 
+/// Who did what in the admin (D-061, plan P2.3): every admin change, CSV export and admin sign-in event.
+/// Append-only: nothing in the app updates or deletes these rows. Actor details are copied in, so the record
+/// survives the admin being removed. OrderEvent stays the order's own history (shown to customers in part).
+model AuditLog {
+  id         String   @id @default(cuid())
+  at         DateTime @default(now())
+  actorId    String? // no relation on purpose: the log outlives users
+  actorLabel String // name or phone at the time
+  action     String // e.g. "order.status", "product.update", "export.orders", "auth.code_failed"
+  entity     String // order | product | category | review | payment | refund | admin | export | auth | payments
+  entityId   String?
+  summary    String // one readable line, shown in the activity log
+  before     Json?
+  after      Json?
+  ip         String?
+  userAgent  String?
+
+  @@index([at])
+  @@index([entity, entityId])
+  @@index([actorId, at])
+}
+
 model OtpCode {
   id        String   @id @default(cuid())
   phone     String

@@ -5,13 +5,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard, Receipt, BarChart3, Package, Users, FolderTree, MessageSquareText, ShieldAlert,
-  Store, LogOut, Menu, X, Plus, KeyRound,
+  Store, LogOut, Menu, X, Plus, KeyRound, History,
 } from "lucide-react";
 import { logout } from "@/actions/auth";
 import { cn } from "@/lib/utils";
 
 type Badges = { orders: number; products: number; unpaid: number; payments: number };
-type NavLink = { href: string; label: string; icon: typeof LayoutDashboard; exact?: boolean; badge?: "orders" | "products" | "payments" };
+type NavLink = { href: string; label: string; icon: typeof LayoutDashboard; exact?: boolean; badge?: "orders" | "products" | "payments"; ownerOnly?: boolean };
 
 const SECTIONS: { title: string; links: NavLink[] }[] = [
   {
@@ -39,11 +39,14 @@ const SECTIONS: { title: string; links: NavLink[] }[] = [
   },
   {
     title: "Settings",
-    links: [{ href: "/admin/team", label: "Admins & security", icon: KeyRound }],
+    links: [
+      { href: "/admin/team", label: "Admins & security", icon: KeyRound },
+      { href: "/admin/activity", label: "Activity log", icon: History, ownerOnly: true },
+    ],
   },
 ];
 
-export function AdminSidebar({ user, badges }: { user: { name: string | null; phone: string }; badges: Badges }) {
+export function AdminSidebar({ user, badges }: { user: { name: string | null; phone: string; role: string }; badges: Badges }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
@@ -92,7 +95,7 @@ export function AdminSidebar({ user, badges }: { user: { name: string | null; ph
             <div key={s.title}>
               <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/45">{s.title}</p>
               <ul className="space-y-0.5">
-                {s.links.map(({ href, label, icon: Icon, exact, badge }) => {
+                {s.links.filter((l) => !l.ownerOnly || user.role === "OWNER").map(({ href, label, icon: Icon, exact, badge }) => {
                   const active = exact ? path === href : path.startsWith(href);
                   const n = badge ? badges[badge] : 0;
                   return (

@@ -1,4 +1,5 @@
 import { hasRecentStepUp, requireAdmin } from "@/lib/auth";
+import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { orderWhere, istYmd } from "@/lib/admin-data";
 import { ORDER_STATUS_LABEL } from "@/lib/utils";
@@ -14,6 +15,13 @@ export async function GET(req: Request) {
     include: { items: true, user: true },
     orderBy: { createdAt: "desc" },
     take: 10_000,
+  });
+  const filters = Object.entries(Object.fromEntries(new URL(req.url).searchParams)).filter(([k, v]) => v && k !== "ids");
+  const filterText = filters.length ? ` (filters: ${filters.map(([k, v]) => `${k}=${v}`).join(", ")})` : "";
+  await audit({
+    action: "export.orders", entity: "export",
+    summary: `Downloaded ${orders.length} orders as CSV, with customer names, phones and addresses${sp.ids ? " (selected rows)" : filterText}`,
+    after: { count: orders.length, filters: Object.fromEntries(filters), ids: sp.ids ? sp.ids.split(",").length : undefined },
   });
   const rupees = (p: number) => (p / 100).toFixed(2);
   const header = [
