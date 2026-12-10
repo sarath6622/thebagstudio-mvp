@@ -1,4 +1,5 @@
 import "server-only";
+import { isLaunched } from "./env";
 
 /**
  * SMS provider for OTPs, chosen by SMS_PROVIDER:
@@ -74,6 +75,8 @@ function pick(): SmsProvider {
     case "msg91":
       return new Msg91SmsProvider();
     default:
+      // Never pretend to send real customers' codes (D-063).
+      if (isLaunched()) throw new Error("SMS_PROVIDER must be msg91 or twilio once LAUNCHED=true");
       return new ConsoleSmsProvider();
   }
 }
@@ -81,4 +84,4 @@ function pick(): SmsProvider {
 export const sms: SmsProvider = pick();
 
 /** When true the OTP is returned to the browser and shown on screen (testing only). */
-export const otpDevMode = () => process.env.OTP_DEV_MODE === "true";
+export const otpDevMode = () => process.env.OTP_DEV_MODE === "true" && !isLaunched(); // never once launched (D-063)

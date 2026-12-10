@@ -44,7 +44,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P2.2 | Admin: separate login with TOTP 2FA, short sessions, demotion works | Auth & security | ☑ 2026-12-10 · v0.10.0 · D-060 (IP allowlist not done: optional) |
 | P2.3 | Admin audit log | Auth & security | ☑ 2026-12-10 · v0.11.0 · D-061 |
 | P2.4 | OTP abuse protection: per-IP + global limits, CAPTCHA | Auth & security | ☑ 2026-12-10 · v0.12.0 · D-062 (Turnstile needs real keys in Vercel) |
-| P2.5 | Kill demo mode in production (boot guard) | Auth & security | ☐ |
+| P2.5 | Kill demo mode in production (boot guard) | Auth & security | ☑ 2026-12-10 · v0.13.0 · D-063 (remove the PIN code at P5.5) |
 | P2.6 | Every Server Action / API route: zod input + own auth check (audit) | Auth & security | ☐ |
 | P2.7 | Security headers + CSP | Auth & security | ☐ |
 | P2.8 | Upload hardening (type sniffing, size, separate origin) | Auth & security | ☐ |

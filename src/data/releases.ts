@@ -16,6 +16,16 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.13.0",
+    date: "2026-12-10",
+    title: "Launch safety lock",
+    summary: "Demo shortcuts (codes on screen, the admin PIN, test payments) can't be left on by accident once the store goes live.",
+    added: [
+      "\"Ready for real customers?\" on Admins & security (owners): a list of the demo and test settings still on, such as on-screen login codes, test payments or no SMS",
+      "A launch lock: once the store is switched to launch mode, it refuses to start if any demo setting is still on, and the demo shortcuts stop working even if one slips through",
+    ],
+  },
+  {
     version: "0.12.0",
     date: "2026-12-10",
     title: "Protection against login-code abuse",

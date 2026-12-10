@@ -46,7 +46,7 @@ export async function verifyOtp(phone: string, code: string, opts: { allowAdminP
   if (!otp || otp.expiresAt < new Date()) return { ok: false as const, error: "OTP expired. Please request a new one." };
   if (otp.attempts >= OTP_MAX_ATTEMPTS) return { ok: false as const, error: "Too many wrong attempts. Request a new OTP." };
   const pin = process.env.ADMIN_DEMO_PIN;
-  const pinOk = !!opts.allowAdminPin && !!pin && /^\d{6}$/.test(pin) && code === pin;
+  const pinOk = !!opts.allowAdminPin && process.env.LAUNCHED !== "true" && !!pin && /^\d{6}$/.test(pin) && code === pin; // never once launched (D-063)
   if (otp.codeHash !== hash(phone, code) && !pinOk) {
     await db.otpCode.update({ where: { id: otp.id }, data: { attempts: { increment: 1 } } });
     return { ok: false as const, error: "Incorrect OTP. Please try again." };

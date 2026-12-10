@@ -199,7 +199,10 @@ export class DummyGateway implements PaymentGateway {
 
 function pick(): PaymentGateway {
   const provider = (process.env.PAYMENT_PROVIDER ?? "dummy").toLowerCase();
-  if (provider === "dummy") return new DummyGateway();
+  if (provider === "dummy") {
+    if (process.env.LAUNCHED === "true") throw new Error("PAYMENT_PROVIDER must be razorpay once LAUNCHED=true"); // D-063
+    return new DummyGateway();
+  }
   if (provider === "razorpay") return new RazorpayGateway();
   throw new Error(`Unknown PAYMENT_PROVIDER "${provider}"`);
 }

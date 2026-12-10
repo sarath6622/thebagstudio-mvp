@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { assertEnv, checkEnv } from "./env";
+
+const LIVE = {
+  DATABASE_URL: "postgres://x",
+  AUTH_SECRET: "a".repeat(64),
+  PAYMENT_PROVIDER: "razorpay",
+  RAZORPAY_KEY_ID: "rzp_live_abc",
+  RAZORPAY_KEY_SECRET: "s",
+  RAZORPAY_WEBHOOK_SECRET: "w",
+  SMS_PROVIDER: "msg91",
+  MSG91_API_KEY: "k",
+  MSG91_TEMPLATE_ID: "t",
+  CRON_SECRET: "c".repeat(32),
+  TURNSTILE_SITE_KEY: "s",
+  TURNSTILE_SECRET_KEY: "s",
+  BLOB_READ_WRITE_TOKEN: "b",
+  OTP_DEV_MODE: "false",
+};
+
+describe("env checks", () => {
+  it("a real launch setup has no problems", () => {
+    expect(checkEnv(LIVE)).toEqual({ errors: [], launch: [] });
+  });
+
+  it("flags every demo setting", () => {
+    const { errors, launch } = checkEnv({ ...LIVE, OTP_DEV_MODE: "true", ADMIN_DEMO_PIN: "123456", SMS_PROVIDER: "console", PAYMENT_PROVIDER: "dummy" });
+    expect(errors).toEqual([]);
+    expect(launch.join("\n")).toMatch(/OTP_DEV_MODE/);
+    expect(launch.join("\n")).toMatch(/ADMIN_DEMO_PIN/);
+    expect(launch.join("\n")).toMatch(/SMS_PROVIDER/);
+    expect(launch.join("\n")).toMatch(/dummy/);
+  });
+
+  it("flags test-mode Razorpay keys and weak secrets", () => {
+    const { launch } = checkEnv({ ...LIVE, RAZORPAY_KEY_ID: "rzp_test_abc", AUTH_SECRET: "short", CRON_SECRET: "" });
+    expect(launch.join("\n")).toMatch(/test mode/);
+    expect(launch.join("\n")).toMatch(/AUTH_SECRET/);
+    expect(launch.join("\n")).toMatch(/CRON_SECRET/);
+  });
+
+  it("treats broken settings as errors everywhere", () => {
+    const { errors } = checkEnv({ ...LIVE, PAYMENT_PROVIDER: "stripe", SMS_PROVIDER: "msg91", MSG91_TEMPLATE_ID: "", TURNSTILE_SECRET_KEY: "", DATABASE_URL: "" });
+    expect(errors).toHaveLength(4);
+    expect(checkEnv({ ...LIVE, SMS_PROVIDER: "carrier-pigeon" }).errors).toEqual([]);
+  });
+
+  it("refuses to start with demo settings only once LAUNCHED=true", () => {
+    const demo = { ...LIVE, OTP_DEV_MODE: "true" };
+    expect(() => assertEnv({ ...demo, LAUNCHED: "true" })).toThrow(/LAUNCHED=true/);
+  });
+});

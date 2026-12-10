@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { maskPhone } from "@/lib/phone";
 import { ROLE_LABEL } from "@/lib/roles";
+import { checkEnv, isLaunched } from "@/lib/env";
 import { PageHeader, Pill, Table, TableCard } from "@/components/admin/table/ui";
 import { AddAdminForm, AdminRowActions, NewBackupCodesButton } from "@/components/admin/Team";
 
@@ -84,6 +85,8 @@ export default async function TeamPage() {
         </Table>
       </TableCard>
 
+      {isOwner && <LaunchChecklist />}
+
       {isOwner ? (
         <section className="rounded-2xl border border-line bg-white p-5 max-w-4xl">
           <h2 className="font-semibold">Add an admin</h2>
@@ -97,5 +100,38 @@ export default async function TeamPage() {
         <p className="text-sm text-muted">Only an owner can add or remove admins.</p>
       )}
     </>
+  );
+}
+
+/**
+ * What still stands between this store and real customers (D-063): demo shortcuts and test settings.
+ * Before launch these are expected (QA, the client demo). With LAUNCHED=true the server refuses to start
+ * if any remain, so once launched this list is always empty.
+ */
+function LaunchChecklist() {
+  const { launch } = checkEnv();
+  const launched = isLaunched();
+  return (
+    <section className="rounded-2xl border border-line bg-white p-5 mb-6 max-w-3xl">
+      <div className="flex items-center gap-2">
+        <h2 className="font-semibold">Ready for real customers?</h2>
+        {launch.length === 0 ? <Pill tone="good">Yes</Pill> : <Pill tone="warn">{launch.length} to do</Pill>}
+      </div>
+      {launch.length === 0 ? (
+        <p className="text-sm text-muted mt-1">{launched ? "Launch mode is on: the store refuses to start with any demo setting." : "No demo settings left. Set LAUNCHED=true to lock it."}</p>
+      ) : (
+        <>
+          <p className="text-sm text-muted mt-1">
+            Fine for testing and demos. Before taking real orders, fix these, then set LAUNCHED=true: from then on the store won&apos;t start if
+            any of them come back.
+          </p>
+          <ul className="mt-3 space-y-1.5 text-sm list-disc pl-5">
+            {launch.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
