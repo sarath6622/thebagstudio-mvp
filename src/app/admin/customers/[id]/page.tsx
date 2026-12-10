@@ -257,7 +257,7 @@ export default async function AdminCustomer({ params }: { params: Promise<{ id: 
                 <li key={r.id} className="py-2.5 first:pt-0 last:pb-0 text-sm">
                   <div className="flex items-center gap-2">
                     <span className="inline-flex gap-px shrink-0" aria-label={`${r.rating} out of 5`}>
-                      {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={cn("size-3.5", n <= r.rating ? "fill-accent text-accent" : "text-line")} />)}
+                      {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={cn("size-3.5", n <= r.rating ? "fill-star text-star" : "text-line")} />)}
                     </span>
                     <Link href={`/products/${r.product.slug}#reviews`} className="truncate font-medium hover:text-brand">{r.product.name}</Link>
                     {r.hidden && <Pill>Hidden</Pill>}

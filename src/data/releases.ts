@@ -16,6 +16,20 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.7.0",
+    date: "2026-12-10",
+    title: "New brand look: TBS yellow and charcoal",
+    summary: "The shop and admin panel now use the official TBS logo, its yellow and charcoal colours, and new fonts.",
+    changed: [
+      "New official TBS logo (\"THE BAG STUDIO\" over \"TBS\" in yellow) in the shop header and the admin panel",
+      "New colours taken from the logo: charcoal header and dark areas, and bright TBS yellow for the main buttons (like Shop bags, Buy now and Add product)",
+      "New fonts: Montserrat for headings and Poppins for everything else",
+      "The browser tab icon and the home-screen app icon now show the yellow TBS mark on charcoal",
+      "The bags photo on the home page banner now sits on a charcoal background to match",
+      "Star ratings use a warm amber so they stay easy to see on white",
+    ],
+  },
+  {
     version: "0.6.1",
     date: "2026-12-09",
     title: "Compact search on phones, clearer report lists",

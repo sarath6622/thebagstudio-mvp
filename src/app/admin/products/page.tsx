@@ -142,7 +142,7 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
                     </td>
                     <td className="text-right tabular-nums">{soldOf.get(p.id) ?? 0}</td>
                     <td className="text-right whitespace-nowrap tabular-nums">
-                      {p.ratingCount ? <span className="inline-flex items-center gap-1"><Star className="size-3.5 fill-accent text-accent" />{p.ratingAvg.toFixed(1)} <span className="text-xs text-muted">({p.ratingCount})</span></span> : <span className="text-muted">—</span>}
+                      {p.ratingCount ? <span className="inline-flex items-center gap-1"><Star className="size-3.5 fill-star text-star" />{p.ratingAvg.toFixed(1)} <span className="text-xs text-muted">({p.ratingCount})</span></span> : <span className="text-muted">—</span>}
                     </td>
                     <td className="text-center"><ProductToggle id={p.id} field="active" value={p.active} name={p.name} /></td>
                     <td className="text-center"><ProductToggle id={p.id} field="featured" value={p.featured} name={p.name} /></td>

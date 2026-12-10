@@ -169,3 +169,11 @@ Native controls looked different on every OS and browser, and couldn't be search
 - `DatePicker` (single) and `DateRangePicker` (presets + calendar; two clicks pick a range, with a hover preview). Dates are `YYYY-MM-DD` strings with UTC-only math. Pass `today` from the server (IST) so server and client agree. `rangePresets(today)` and `rangeLabel()` are exported for reuse.
 - `usePopover` / `PopoverPanel`: the panel is portalled to `<body>` with fixed position, so `overflow-hidden` cards and tables can't clip it. It flips above the trigger when there's more room there, closes on outside click or Esc, and returns focus to the trigger.
 Rule: any new dropdown or date field uses these components. Trade-off: more code to own than a library (no Radix or react-day-picker dependency), but it's small and on-brand.
+
+**D-042 · Rebrand to the client's TBS logo: yellow + charcoal, Montserrat + Poppins** (2026-12-10)
+Client brief: heading font Montserrat; sub-heading font Montserrat / "Brittney" / Poppins (the user chose Poppins); colour theme from the logo. This supersedes the navy + gold palette (D-021) and the Inter-only fonts (D-031).
+- **Logo:** `docs/brand/tbs-logo-source.png` is the client's file: 1024×1536, transparent, yellow #FFE300. Read it with its alpha channel; flattened to RGB, the hidden pixels show as a fake yellow glow. `public/brand/tbs-logo.webp` is the cropped wordmark without the tagline (the user asked to drop "The leading bag retail network in Kerala"). Icons are the "TBS" letters on charcoal.
+- **Palette:** token names kept from the navy theme so ~250 usages didn't change. `navy*`/`brand*` are now charcoal (#222224). `accent` is the logo yellow #FFE300 (CTA, always with charcoal text, 12:1). `gold-ink` #6b5c00 is for yellow-family text on white. `star` #e8a800 is for rating stars, because logo yellow on white is 1.3:1. The focus ring is dark yellow #a08a00, visible on both white and charcoal.
+- **Hero photo:** the banner's navy wall was recoloured to charcoal (only dark blue pixels; the blue bags kept their colour).
+- **Fonts:** next/font Montserrat (`--font-display`, applied to h1–h3 globally) and Poppins 400–700 (`--font-sans`).
+Rejected: "Brittney" (probably Brittany Signature, a paid script font: needs a licence and file). The data-viz blue (D-039) is unchanged: it has a meaning, not a brand role.

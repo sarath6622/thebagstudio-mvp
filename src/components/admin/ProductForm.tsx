@@ -204,7 +204,7 @@ export function ProductForm({ product, categories, suggestions, stats }: {
 
           <Card title="Visibility">
             <Switch label="Visible in store" hint="Turn off to hide it without deleting." on={active} set={(v) => { setActive(v); setDirty(true); }} />
-            <Switch label="Featured" hint="Shown in Bestsellers on the home page." on={featured} set={(v) => { setFeatured(v); setDirty(true); }} icon={<Star className={cn("size-4", featured ? "fill-accent text-accent" : "text-muted")} />} />
+            <Switch label="Featured" hint="Shown in Bestsellers on the home page." on={featured} set={(v) => { setFeatured(v); setDirty(true); }} icon={<Star className={cn("size-4", featured ? "fill-star text-star" : "text-muted")} />} />
           </Card>
 
           <Card title="Price & stock">
@@ -227,7 +227,7 @@ export function ProductForm({ product, categories, suggestions, stats }: {
                 <Stat label="Units sold" value={stats.sold} />
                 <Stat label="Revenue" value={formatINR(stats.revenue)} />
                 <Stat label="Orders" value={stats.orders} />
-                <Stat label="Rating" value={stats.ratingCount ? <span className="inline-flex items-center gap-1"><Star className="size-3.5 fill-accent text-accent" />{stats.ratingAvg.toFixed(1)} <span className="text-xs text-muted font-normal">({stats.ratingCount})</span></span> : "—"} />
+                <Stat label="Rating" value={stats.ratingCount ? <span className="inline-flex items-center gap-1"><Star className="size-3.5 fill-star text-star" />{stats.ratingAvg.toFixed(1)} <span className="text-xs text-muted font-normal">({stats.ratingCount})</span></span> : "—"} />
               </dl>
               <p className="text-xs text-muted">
                 {stats.lastSold ? `Last sold ${stats.lastSold}.` : "Not sold yet."}

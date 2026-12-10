@@ -74,7 +74,7 @@ export function AdminSidebar({ user, badges }: { user: { name: string | null; ph
         <div className="flex items-center justify-between px-5 h-16 border-b border-white/10">
           <Link href="/admin" className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo.webp" alt="The Bag Studio" className="h-8 w-auto" />
+            <img src="/brand/tbs-logo.webp" alt="The Bag Studio" className="h-7 w-auto" />
             <span className="text-[10px] font-semibold uppercase tracking-widest text-gold-light border border-gold-light/40 rounded px-1.5 py-0.5">Admin</span>
           </Link>
           <button onClick={() => setOpen(false)} className="md:hidden grid place-items-center size-9 rounded-lg hover:bg-white/10" aria-label="Close menu">

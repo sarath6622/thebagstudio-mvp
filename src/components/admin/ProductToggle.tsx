@@ -14,7 +14,7 @@ export function ProductToggle({ id, field, value, name }: { id: string; field: "
   if (field === "featured") {
     return (
       <button onClick={flip} aria-pressed={on} aria-label={`${on ? "Unfeature" : "Feature"} ${name}`} title={on ? "Featured on home page" : "Not featured"} className="grid place-items-center size-8 rounded-lg hover:bg-sand">
-        <Star className={cn("size-[18px]", on ? "fill-accent text-accent" : "text-line")} />
+        <Star className={cn("size-[18px]", on ? "fill-star text-star" : "text-line")} />
       </button>
     );
   }

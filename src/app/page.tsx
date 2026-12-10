@@ -30,7 +30,7 @@ export default async function Home() {
 
   return (
     <div>
-      {/* Hero — navy + gold, matches the store banner */}
+      {/* Hero: charcoal + logo yellow (D-042); the photo's navy wall was recoloured to charcoal */}
       <section className="mx-auto max-w-7xl md:px-4 md:pt-6">
         <div className="relative overflow-hidden md:rounded-3xl bg-gradient-to-br from-navy-soft via-navy to-navy-deep text-white min-h-[22rem] md:min-h-[26rem] flex items-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}

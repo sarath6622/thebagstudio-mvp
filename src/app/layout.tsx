@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Montserrat, Poppins } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/Header";
 import { BottomNav } from "@/components/BottomNav";
@@ -8,7 +8,8 @@ import { getCartCount } from "@/lib/cart";
 import { getSession } from "@/lib/auth";
 import { StoreOnly } from "@/components/StoreOnly";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], display: "swap" });
+const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "The Bag Studio — Bags & Bottles", template: "%s · The Bag Studio" },
@@ -20,14 +21,14 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0e2340",
+  themeColor: "#222224",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [cartCount, session] = await Promise.all([getCartCount(), getSession()]);
   return (
     <html lang="en">
-      <body className={`${inter.variable} font-sans antialiased min-h-dvh flex flex-col`}>
+      <body className={`${montserrat.variable} ${poppins.variable} font-sans antialiased min-h-dvh flex flex-col`}>
         <StoreOnly><Header /></StoreOnly>
         <main className="flex-1 pb-safe">{children}</main>
         <StoreOnly>

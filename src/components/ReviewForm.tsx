@@ -94,7 +94,7 @@ export function ReviewForm({
                 setRating(i);
                 setNeedRating(false);
               }} onMouseEnter={() => setHover(i)} aria-label={`${i} stars`} className="p-0.5">
-              <Star className={cn("size-8 text-accent", (hover || rating) >= i && "fill-accent")} strokeWidth={1.5} />
+              <Star className={cn("size-8 text-star", (hover || rating) >= i && "fill-star")} strokeWidth={1.5} />
             </button>
           ))}
         </div>
