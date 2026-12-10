@@ -11,7 +11,9 @@ import { gateway, type PaymentMethod } from "@/lib/payments";
 import { orderNumber } from "@/lib/utils";
 import { logOrderEvent } from "@/lib/order-events";
 import { canTransition } from "@/lib/order-state";
-import { transitionOrder } from "@/lib/order-transition";
+import { OrderTransitionError, transitionOrder } from "@/lib/order-transition";
+import { OutOfStockError, holdStock, holdUntil, releaseStock } from "@/lib/stock";
+import { expireStaleOrders } from "@/lib/order-expiry";
 
 const addressSchema = z.object({
   name: z.string().trim().min(2, "Enter the recipient's name"),
@@ -31,6 +33,8 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const a = parsed.data;
 
+  // Put stock from expired holds back on sale before checking what's left (D-050).
+  await expireStaleOrders();
   const lines = await getCartLines();
   if (!lines.length) return { error: "Your cart is empty." };
   const short = lines.find((l) => l.quantity > l.product.stock);
@@ -46,33 +50,46 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
   else await db.address.create({ data: { userId: user.id, ...addrData } });
   if (!user.name) await db.user.update({ where: { id: user.id }, data: { name: a.name } });
 
-  const order = await db.order.create({
-    data: {
-      number: orderNumber(),
-      userId: user.id,
-      subtotal,
-      shipping,
-      total: subtotal + shipping,
-      shipName: a.name,
-      shipPhone: a.phone,
-      shipLine1: a.line1,
-      shipLine2: a.line2,
-      shipCity: a.city,
-      shipState: a.state,
-      shipPincode: a.pincode,
-      items: {
-        create: lines.map((l) => ({
-          productId: l.product.id,
-          name: l.product.name,
-          price: l.product.price,
-          quantity: l.quantity,
-          image: l.product.images[0]?.url,
-        })),
-      },
-    },
-  });
-
-  await logOrderEvent(db, order.id, { actor: "customer", status: "PENDING_PAYMENT", message: "Order placed" });
+  // Create the order and take its stock together: if anything sold out meanwhile, no order is created.
+  let order;
+  try {
+    order = await db.$transaction(async (tx) => {
+      const created = await tx.order.create({
+        data: {
+          number: orderNumber(),
+          userId: user.id,
+          reservedUntil: holdUntil(),
+          subtotal,
+          shipping,
+          total: subtotal + shipping,
+          shipName: a.name,
+          shipPhone: a.phone,
+          shipLine1: a.line1,
+          shipLine2: a.line2,
+          shipCity: a.city,
+          shipState: a.state,
+          shipPincode: a.pincode,
+          items: {
+            create: lines.map((l) => ({
+              productId: l.product.id,
+              name: l.product.name,
+              price: l.product.price,
+              quantity: l.quantity,
+              image: l.product.images[0]?.url,
+            })),
+          },
+        },
+        include: { items: true },
+      });
+      await holdStock(tx, created.id, created.items);
+      await logOrderEvent(tx, created.id, { actor: "customer", status: "PENDING_PAYMENT", message: "Order placed; items reserved" });
+      return created;
+    });
+  } catch (e) {
+    if (e instanceof OutOfStockError) return { error: e.message };
+    throw e;
+  }
+  revalidatePath("/", "layout");
 
   const session = await gateway.createSession(order);
   redirect(session.redirectUrl);
@@ -109,22 +126,19 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
 
   try {
     await db.$transaction(async (tx) => {
-      for (const item of order.items) {
-        const updated = await tx.product.updateMany({
-          where: { id: item.productId, stock: { gte: item.quantity } },
-          data: { stock: { decrement: item.quantity } },
-        });
-        if (updated.count === 0) throw new Error(`“${item.name}” just went out of stock.`);
-      }
-      // Guarded: a second concurrent confirmation fails here and its stock decrement rolls back.
+      // Guarded: a second concurrent confirmation fails here and nothing below runs.
       await transitionOrder(tx, {
         orderId,
         from: order.status,
         to: "PAID",
         actor: "system",
-        data: { paymentMethod: method, paymentRef: result.reference },
+        data: { paymentMethod: method, paymentRef: result.reference, reservedUntil: null },
         message: method === "COD" ? "Confirmed: cash on delivery" : `Payment received (${method})`,
       });
+      // Stock was taken when the order was placed (D-050). This only takes it for orders that don't hold
+      // any: placed before v0.7.3, or paid after their hold expired. If that's short, everything rolls back.
+      // TODO(P1.4): with a real gateway the money is already taken here, so refund instead of failing.
+      await holdStock(tx, orderId, order.items);
       await tx.cartItem.deleteMany({
         where: { userId: user.id, productId: { in: order.items.map((i) => i.productId) } },
       });
@@ -138,13 +152,43 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
 
 export async function cancelOrder(orderId: string) {
   const user = await requireUser();
-  const order = await db.order.findFirst({ where: { id: orderId, userId: user.id } });
+  const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, include: { items: true } });
   if (!order || !canTransition(order.status, "CANCELLED", "customer")) return;
   try {
-    await transitionOrder(db, { orderId, from: order.status, to: "CANCELLED", actor: "customer", message: "Cancelled by the customer" });
-  } catch {
+    await db.$transaction(async (tx) => {
+      await transitionOrder(tx, { orderId, from: order.status, to: "CANCELLED", actor: "customer", message: "Cancelled by the customer" });
+      await releaseStock(tx, orderId, order.items);
+    });
+  } catch (e) {
     // Paid in another tab a moment ago: don't cancel. The page reload shows the new status.
+    if (!(e instanceof OrderTransitionError)) throw e;
   }
-  revalidatePath(`/orders/${orderId}`);
-  revalidatePath("/orders");
+  revalidatePath("/", "layout");
+}
+
+/** "Try again" on an expired order: take the stock again (if it's still there) and go back to payment. */
+export async function retryOrder(orderId: string) {
+  const user = await requireUser();
+  const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, include: { items: true } });
+  if (!order) return;
+  if (canTransition(order.status, "PENDING_PAYMENT", "customer")) {
+    try {
+      await db.$transaction(async (tx) => {
+        await transitionOrder(tx, {
+          orderId,
+          from: order.status,
+          to: "PENDING_PAYMENT",
+          actor: "customer",
+          data: { reservedUntil: holdUntil() },
+          message: "Customer tried again; items reserved again",
+        });
+        await holdStock(tx, orderId, order.items);
+      });
+    } catch (e) {
+      if (e instanceof OutOfStockError) redirect(`/orders/${orderId}?retry=soldout`);
+      if (!(e instanceof OrderTransitionError)) throw e;
+    }
+    revalidatePath("/", "layout");
+  }
+  redirect(`/pay/${orderId}`);
 }

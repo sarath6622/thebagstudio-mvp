@@ -29,7 +29,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | ID | Item | Phase | Status |
 |----|------|-------|--------|
 | P0.1 | Order state machine (one place that allows/denies status moves) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.2 · D-049 |
-| P0.2 | Reserve stock when the order is placed; expire unpaid orders | Orders & payments foundation | ☐ |
+| P0.2 | Reserve stock when the order is placed; expire unpaid orders | Orders & payments foundation | ☑ 2026-12-10 · v0.7.3 · D-050 |
 | P0.3 | Single `markOrderPaid()`: the only code path that sets PAID | Orders & payments foundation | ☐ |
 | P0.4 | `PaymentEvent` table (each gateway event processed once) + `Payment`/`Refund` ledger | Orders & payments foundation | ☐ |
 | P0.5 | Reshape `PaymentGateway` interface for real gateways | Orders & payments foundation | ☐ |
@@ -115,6 +115,7 @@ to be written twice. All of P0 can be built and tested with the existing dummy g
   - COD: reserve at order time too. COD orders go straight to PAID ("Confirmed") as today, via `markOrderPaid`.
 - **Done when:** stock is never decremented twice or returned twice for one order (unit test with concurrent calls), and an
   unpaid order releases its stock after the timeout.
+- **Done 2026-12-10 (v0.7.3, D-050):** `Order.stockReserved` + `reservedUntil` (migration `20261210150000_order_stock_reservation`), `src/lib/stock.ts`, `src/lib/order-expiry.ts`, `/api/cron/expire-orders` + `vercel.json` (daily; Hobby limit) plus a once-a-minute `after()` sweep from the root layout and a sweep at the start of `placeOrder`. Customer "Try again" on expired orders (`retryOrder`). Differences from the plan above: payment failures do **not** extend the hold (a late payment after expiry is handled by EXPIRED → PAID instead); the out-of-stock-after-payment refund is left as TODO(P1.4). **Before deploying:** set `CRON_SECRET` in Vercel (Production). Verified: 12 lifecycle/race checks against Postgres (scratch script, incl. payment vs expiry race) + Playwright at 390px (expired → try again → cancel; place → failed payment → pay; admin cancel), stock back to its start value each time.
 
 ### P0.3 Single `markOrderPaid()`
 - **Change:** `src/lib/orders/mark-paid.ts` (or similar) exporting `markOrderPaid(tx, { orderId, gatewayPaymentId, amount, method, source })`.

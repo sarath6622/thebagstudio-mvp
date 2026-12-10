@@ -17,7 +17,7 @@ export function OrderStatusSelect({ orderId, status }: { orderId: string; status
       value={value}
       disabled={pending || locked}
       onChange={(next) => {
-        if (next === "CANCELLED" && !confirm("Cancel this order? Stock will be returned if it was paid.")) return;
+        if (next === "CANCELLED" && !confirm("Cancel this order? Any stock it holds will be put back on sale.")) return;
         setValue(next);
         start(async () => {
           const res = await updateOrderStatus(orderId, next);

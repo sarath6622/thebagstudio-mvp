@@ -7,6 +7,7 @@ const COLORS: Record<string, string> = {
   SHIPPED: "bg-indigo-100 text-indigo-800",
   DELIVERED: "bg-success/15 text-success",
   CANCELLED: "bg-sand text-muted",
+  EXPIRED: "bg-sand text-muted",
 };
 
 export function StatusBadge({ status }: { status: string }) {

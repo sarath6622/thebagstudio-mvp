@@ -16,6 +16,24 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.7.3",
+    date: "2026-12-10",
+    title: "Items are held while customers pay",
+    summary: "Stock is now set aside the moment an order is placed, so two customers can't pay for the last piece.",
+    added: [
+      "When a customer places an order, its items are held for them for 15 minutes while they pay. The order page shows until when",
+      "New order status \"Expired\": if an order isn't paid within 15 minutes, its items go back on sale automatically. Expired orders have their own filter in the admin orders list",
+      "Customers can tap \"Try again\" on an expired order. If the items are still in stock, they're held again and the customer goes straight back to payment",
+    ],
+    changed: [
+      "Stock now goes down when an order is placed, not when it's paid. It comes back when the order is cancelled or expires",
+      "Cancelling an unpaid order now puts its items back on sale straight away",
+    ],
+    fixed: [
+      "A customer could pay for an item that someone else had just bought, and then see an \"out of stock\" error after paying",
+    ],
+  },
+  {
     version: "0.7.2",
     date: "2026-12-10",
     title: "Safer order status changes",

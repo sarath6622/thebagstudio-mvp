@@ -7,6 +7,7 @@ import { Footer } from "@/components/Footer";
 import { getCartCount } from "@/lib/cart";
 import { getSession } from "@/lib/auth";
 import { StoreOnly } from "@/components/StoreOnly";
+import { sweepExpiredOrdersSoon } from "@/lib/order-expiry";
 
 const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], display: "swap" });
 const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap" });
@@ -26,6 +27,7 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [cartCount, session] = await Promise.all([getCartCount(), getSession()]);
+  sweepExpiredOrdersSoon(); // runs after the response, at most once a minute (D-050)
   return (
     <html lang="en">
       <body className={`${montserrat.variable} ${poppins.variable} font-sans antialiased min-h-dvh flex flex-col`}>

@@ -43,6 +43,7 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
     { value: "PENDING_PAYMENT", label: "Awaiting payment", count: countOf("PENDING_PAYMENT") },
     { value: "PAYMENT_FAILED", label: "Payment failed", count: countOf("PAYMENT_FAILED") },
     { value: "CANCELLED", label: "Cancelled", count: countOf("CANCELLED") },
+    { value: "EXPIRED", label: "Expired", count: countOf("EXPIRED") },
   ];
 
   return (

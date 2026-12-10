@@ -15,7 +15,7 @@ const when = (d: Date) => d.toLocaleString("en-IN", { dateStyle: "medium", timeS
 const short = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 const PAY_LABEL: Record<string, string> = { UPI: "UPI", CARD: "Card", NETBANKING: "Net banking", COD: "Cash on delivery" };
-const STEP_OF: Record<string, number> = { PENDING_PAYMENT: 0, PAYMENT_FAILED: 0, PAID: 1, SHIPPED: 2, DELIVERED: 3, CANCELLED: -1 };
+const STEP_OF: Record<string, number> = { PENDING_PAYMENT: 0, PAYMENT_FAILED: 0, PAID: 1, SHIPPED: 2, DELIVERED: 3, CANCELLED: -1, EXPIRED: -1 };
 
 /**
  * Order page, laid out for desktop (D-029): a sticky bar with every action, a progress tracker across the
@@ -88,6 +88,11 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
           <div className="flex items-center gap-3 text-sm">
             <XCircle className="size-5 text-red-700 shrink-0" />
             <p><span className="font-semibold">Cancelled</span>{at("CANCELLED") && <span className="text-muted"> on {when(at("CANCELLED")!)}</span>}. Placed {when(order.createdAt)}.</p>
+          </div>
+        ) : order.status === "EXPIRED" ? (
+          <div className="flex items-center gap-3 text-sm">
+            <XCircle className="size-5 text-muted shrink-0" />
+            <p><span className="font-semibold">Expired</span>{at("EXPIRED") && <span className="text-muted"> on {when(at("EXPIRED")!)}</span>}: not paid in time, so its items went back on sale. Placed {when(order.createdAt)}.</p>
           </div>
         ) : (
           <ol className="grid grid-cols-4 gap-2">
@@ -208,7 +213,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
               <div className="flex items-center justify-between pt-1">
                 <p className="font-semibold">{order.paymentMethod ? PAY_LABEL[order.paymentMethod] ?? order.paymentMethod : "Not paid"}</p>
                 <span className={cn("text-xs font-semibold", paid && !cod ? "text-success" : cod && paid ? "text-gold-ink" : "text-muted")}>
-                  {paid ? (cod ? `Collect ${formatINR(order.total)}` : "Paid") : order.status === "PAYMENT_FAILED" ? "Failed" : order.status === "CANCELLED" ? "—" : "Waiting"}
+                  {paid ? (cod ? `Collect ${formatINR(order.total)}` : "Paid") : order.status === "PAYMENT_FAILED" ? "Failed" : order.status === "CANCELLED" || order.status === "EXPIRED" ? "—" : "Waiting"}
                 </span>
               </div>
               {order.paymentRef && order.paymentRef !== "COD" && <p className="text-xs text-muted font-mono break-all">{order.paymentRef}</p>}

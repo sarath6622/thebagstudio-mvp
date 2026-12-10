@@ -11,6 +11,7 @@ import { slugify, ORDER_STATUS_LABEL, REVENUE_STATUSES } from "@/lib/utils";
 import { logOrderEvent } from "@/lib/order-events";
 import { canTransition, isOrderStatus, transitionError } from "@/lib/order-state";
 import { transitionOrder } from "@/lib/order-transition";
+import { OutOfStockError, holdStock, releaseStock } from "@/lib/stock";
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -162,41 +163,27 @@ export async function updateOrderStatus(orderId: string, status: string): Promis
   if (order.status === status) return { ok: true };
   if (!canTransition(order.status, status, "admin")) return { error: transitionError(order.status, status) };
 
-  const hadStock = REVENUE_STATUSES.includes(order.status);
-  const needsStock = REVENUE_STATUSES.includes(status);
+  const confirming = REVENUE_STATUSES.includes(status) && !REVENUE_STATUSES.includes(order.status);
   try {
     await db.$transaction(async (tx) => {
-      // Unpaid → paid by hand (e.g. bank transfer confirmed): take the stock now.
-      if (needsStock && !hadStock) {
-        for (const i of order.items) {
-          const res = await tx.product.updateMany({
-            where: { id: i.productId, stock: { gte: i.quantity } },
-            data: { stock: { decrement: i.quantity } },
-          });
-          if (res.count === 0) throw new Error(`Not enough stock of “${i.name}” to confirm this order.`);
-        }
-      }
-      // Paid → cancelled: put the stock back.
-      if (status === "CANCELLED" && hadStock) {
-        for (const i of order.items) {
-          await tx.product.update({ where: { id: i.productId }, data: { stock: { increment: i.quantity } } });
-        }
-      }
-      // Guarded: if the order changed since we read it, this throws and the stock change above rolls back.
+      // Guarded: if the order changed since we read it, this throws and nothing below runs.
       await transitionOrder(tx, {
         orderId,
         from: order.status,
         to: status,
         actor: "admin",
-        message:
-          status === "CANCELLED" && hadStock
-            ? "Cancelled by the shop; stock returned"
-            : needsStock && !hadStock
-              ? `Marked as ${ORDER_STATUS_LABEL[status].toLowerCase()} by the shop`
-              : undefined,
+        data: confirming ? { reservedUntil: null } : undefined,
+        message: confirming ? `Marked as ${ORDER_STATUS_LABEL[status].toLowerCase()} by the shop` : undefined,
       });
+      // Stock (D-050): paid orders must hold it (no-op if this one already does, e.g. it was placed
+      // after v0.7.3 and not expired); cancelling gives back whatever it holds.
+      if (REVENUE_STATUSES.includes(status)) await holdStock(tx, orderId, order.items);
+      if (status === "CANCELLED" && (await releaseStock(tx, orderId, order.items))) {
+        await logOrderEvent(tx, orderId, { actor: "admin", message: "Stock returned" });
+      }
     });
   } catch (e) {
+    if (e instanceof OutOfStockError) return { error: `Not enough stock of “${e.itemName}” to confirm this order.` };
     return { error: (e as Error).message };
   }
   revalidateOrder(orderId);

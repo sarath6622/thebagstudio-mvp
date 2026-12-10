@@ -140,7 +140,12 @@ model Order {
   number        String      @unique // human friendly, e.g. TBS-1A2B3C
   userId        String
   user          User        @relation(fields: [userId], references: [id])
-  status        String      @default("PENDING_PAYMENT") // PENDING_PAYMENT | PAID | SHIPPED | DELIVERED | CANCELLED | PAYMENT_FAILED
+  status        String      @default("PENDING_PAYMENT") // PENDING_PAYMENT | PAYMENT_FAILED | PAID | SHIPPED | DELIVERED | CANCELLED | EXPIRED — rules in src/lib/order-state.ts
+  /// True while this order holds stock (taken from Product.stock). Set when the order is placed; cleared when
+  /// it's cancelled or expires (stock goes back). Lets every path take/return stock exactly once (D-050).
+  stockReserved Boolean     @default(false)
+  /// Unpaid orders release their stock after this time (status → EXPIRED). Null = no hold (paid, or placed before v0.7.3).
+  reservedUntil DateTime?
   subtotal      Int
   shipping      Int
   total         Int
@@ -163,6 +168,7 @@ model Order {
 
   @@index([status, createdAt])
   @@index([createdAt])
+  @@index([status, reservedUntil])
 }
 
 /// Order history shown on the admin order page: status changes, tracking updates, notes.

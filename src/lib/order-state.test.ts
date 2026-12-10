@@ -19,6 +19,11 @@ const EXPECTED: Record<string, OrderActor[]> = {
   "SHIPPED>CANCELLED": ["admin"],
   "DELIVERED>SHIPPED": ["admin"],
   "DELIVERED>CANCELLED": ["admin"],
+  "PENDING_PAYMENT>EXPIRED": ["system"],
+  "PAYMENT_FAILED>EXPIRED": ["system"],
+  "EXPIRED>PENDING_PAYMENT": ["customer"],
+  "EXPIRED>PAID": ["system", "admin"],
+  "EXPIRED>CANCELLED": ["admin"],
 };
 
 describe("order state machine", () => {
@@ -59,7 +64,8 @@ describe("order state machine", () => {
   });
 
   it("nextStatuses excludes staying put", () => {
-    expect(nextStatuses("PAYMENT_FAILED", "system")).toEqual(["PAID"]);
+    expect(nextStatuses("PAYMENT_FAILED", "system")).toEqual(["PAID", "EXPIRED"]);
+    expect(nextStatuses("EXPIRED", "customer")).toEqual(["PENDING_PAYMENT"]);
     expect(nextStatuses("PAID", "admin")).toEqual(["SHIPPED", "DELIVERED", "CANCELLED"]);
     expect(nextStatuses("PENDING_PAYMENT", "customer")).toEqual(["CANCELLED"]);
   });
@@ -68,6 +74,7 @@ describe("order state machine", () => {
     expect(transitionError("CANCELLED", "PAID")).toMatch(/can't be reopened/);
     expect(transitionError("SHIPPED", "PENDING_PAYMENT")).toMatch(/can't go back to unpaid/);
     expect(transitionError("PENDING_PAYMENT", "SHIPPED")).toMatch(/Confirm the order/);
+    expect(transitionError("EXPIRED", "DELIVERED")).toMatch(/Confirm the order/);
     expect(transitionError("PAID", "NOPE")).toBe("Unknown status.");
   });
 });

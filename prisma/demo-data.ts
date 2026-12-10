@@ -239,6 +239,8 @@ async function main() {
         number: `${ORDER_PREFIX}${id36(7)}`,
         userId: userId.get(c.phone)!,
         status,
+        // Paid orders hold stock (D-050). Old unpaid ones have no hold time, so they never expire.
+        stockReserved: ["PAID", "SHIPPED", "DELIVERED"].includes(status),
         subtotal,
         shipping,
         total: subtotal + shipping,

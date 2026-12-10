@@ -10,7 +10,7 @@ export function OrdersBulk() {
       actions={[
         { label: "Print packing slips", run: async (ids) => { window.open(`/admin/orders/print?ids=${ids.join(",")}`, "_blank"); return { message: "Opened packing slips in a new tab." }; } },
         { label: "Export CSV", run: async (ids) => { window.location.href = `/admin/orders/export?ids=${ids.join(",")}`; return { message: "Downloading…" }; } },
-        { label: "Mark confirmed", run: (ids) => bulkOrderStatus(ids, "PAID"), confirm: "Mark {n} orders as confirmed? Unpaid orders will take stock now." },
+        { label: "Mark confirmed", run: (ids) => bulkOrderStatus(ids, "PAID"), confirm: "Mark {n} orders as confirmed? Expired orders will take their stock again." },
         { label: "Mark shipped", run: (ids) => bulkOrderStatus(ids, "SHIPPED") },
         { label: "Mark delivered", run: (ids) => bulkOrderStatus(ids, "DELIVERED") },
         { label: "Cancel", run: (ids) => bulkOrderStatus(ids, "CANCELLED"), confirm: "Cancel {n} orders? Stock will be returned for paid ones.", danger: true },

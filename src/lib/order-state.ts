@@ -7,10 +7,10 @@
  * rules plus a guarded update so two writers can't both win.
  *
  * Planned statuses (added by the item that first produces them, see
- * docs/context/production-readiness-plan.md): EXPIRED (P0.2), REFUND_PENDING / REFUNDED (P1.4).
+ * docs/context/production-readiness-plan.md): REFUND_PENDING / REFUNDED (P1.4).
  */
 
-export const ORDER_STATUSES = ["PENDING_PAYMENT", "PAYMENT_FAILED", "PAID", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
+export const ORDER_STATUSES = ["PENDING_PAYMENT", "PAYMENT_FAILED", "PAID", "SHIPPED", "DELIVERED", "CANCELLED", "EXPIRED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 /** Who is making the change. "system" = payment gateway / background jobs. */
@@ -23,6 +23,7 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   SHIPPED: "Shipped",
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
+  EXPIRED: "Expired",
 };
 
 /** Orders in these statuses have been paid (or are COD-confirmed), hold stock and count towards revenue. */
@@ -39,17 +40,27 @@ export const UNPAID_STATUSES: readonly OrderStatus[] = ["PENDING_PAYMENT", "PAYM
  *   payment webhook can't pull a shipped order back.
  * - PAYMENT_FAILED → PAYMENT_FAILED is allowed for "system" so each failed retry is recorded.
  * - CANCELLED is final.
+ * - EXPIRED (D-050): an unpaid order whose stock hold ran out; its stock went back on sale. The customer
+ *   can try again (stock is taken again → PENDING_PAYMENT), a late payment can still land (system → PAID,
+ *   taking stock again), and the admin can confirm or cancel it.
  */
 const RULES: Record<OrderStatus, Partial<Record<OrderStatus, readonly OrderActor[]>>> = {
   PENDING_PAYMENT: {
     PAID: ["system", "admin"],
     PAYMENT_FAILED: ["system"],
     CANCELLED: ["customer", "admin"],
+    EXPIRED: ["system"],
   },
   PAYMENT_FAILED: {
     PAID: ["system", "admin"],
     PAYMENT_FAILED: ["system"],
     CANCELLED: ["customer", "admin"],
+    EXPIRED: ["system"],
+  },
+  EXPIRED: {
+    PENDING_PAYMENT: ["customer"], // "Try again"
+    PAID: ["system", "admin"],
+    CANCELLED: ["admin"],
   },
   PAID: {
     SHIPPED: ["admin"],
@@ -90,7 +101,7 @@ export function transitionError(from: string, to: string): string {
   if (isOrderStatus(from) && REVENUE_STATUSES.includes(from) && UNPAID_STATUSES.includes(to)) {
     return "A paid order can't go back to unpaid. Cancel it instead.";
   }
-  if (isOrderStatus(from) && UNPAID_STATUSES.includes(from) && (to === "SHIPPED" || to === "DELIVERED")) {
+  if ((from === "EXPIRED" || (isOrderStatus(from) && UNPAID_STATUSES.includes(from))) && (to === "SHIPPED" || to === "DELIVERED")) {
     return "Confirm the order before marking it shipped or delivered.";
   }
   const label = (s: string) => (isOrderStatus(s) ? ORDER_STATUS_LABEL[s] : s);

@@ -5,15 +5,16 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatINR } from "@/lib/money";
 import { StatusBadge } from "@/components/StatusBadge";
-import { cancelOrder } from "@/actions/orders";
+import { cancelOrder, retryOrder } from "@/actions/orders";
+import { ORDER_HOLD_MINUTES } from "@/lib/stock";
 
 export const metadata = { title: "Order details" };
 
 const STEPS = ["PAID", "SHIPPED", "DELIVERED"];
 
-export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ placed?: string }> }) {
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ placed?: string; retry?: string }> }) {
   const { id } = await params;
-  const { placed } = await searchParams;
+  const { placed, retry } = await searchParams;
   const user = await requireUser(`/orders/${id}`);
   const order = await db.order.findFirst({
     where: { id, userId: user.id },
@@ -68,13 +69,37 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
 
       {unpaid && (
         <div className="card p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
-          <p className="text-sm">{order.status === "PAYMENT_FAILED" ? "Payment failed for this order." : "This order is awaiting payment."}</p>
+          <div className="text-sm">
+            <p>{order.status === "PAYMENT_FAILED" ? "Payment failed for this order." : "This order is awaiting payment."}</p>
+            {order.reservedUntil && (
+              <p className="text-muted mt-0.5">
+                Your items are held until {order.reservedUntil.toLocaleTimeString("en-IN", { timeStyle: "short", timeZone: "Asia/Kolkata" })}.
+              </p>
+            )}
+          </div>
           <div className="flex gap-2">
             <form action={cancelOrder.bind(null, order.id)}>
               <button className="btn-outline h-10">Cancel</button>
             </form>
             <Link href={`/pay/${order.id}`} className="btn-accent h-10">Complete payment</Link>
           </div>
+        </div>
+      )}
+
+      {order.status === "EXPIRED" && (
+        <div className="card p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
+          <div className="text-sm">
+            {retry === "soldout" ? (
+              <p className="text-red-700">Sorry, some of these items sold out in the meantime. <Link href="/cart" className="underline font-medium">Check your cart</Link> to order what&apos;s left.</p>
+            ) : (
+              <p>This order wasn&apos;t paid within {ORDER_HOLD_MINUTES} minutes, so we put the items back on sale.</p>
+            )}
+          </div>
+          {retry !== "soldout" && (
+            <form action={retryOrder.bind(null, order.id)}>
+              <button className="btn-accent h-10 w-full sm:w-auto">Try again</button>
+            </form>
+          )}
         </div>
       )}
 
