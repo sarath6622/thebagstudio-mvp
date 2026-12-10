@@ -40,7 +40,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P1.3 | `/api/webhooks/razorpay`: signed, idempotent webhook | Razorpay | ☑ 2026-12-10 · v0.8.1 · D-056 (verified on QA) |
 | P1.4 | Refunds from the admin order page (+ auto-refund on oversell) | Razorpay | ☑ 2026-12-10 · v0.8.2 · D-057 |
 | P1.5 | Daily reconciliation job (our orders vs Razorpay payments) | Razorpay | ☑ 2026-12-10 · v0.8.3 · D-058 |
-| P2.1 | Revocable, database-backed sessions | Auth & security | ☐ |
+| P2.1 | Revocable, database-backed sessions | Auth & security | ☑ v0.9.0 |
 | P2.2 | Admin: separate login with TOTP 2FA, short sessions, demotion works | Auth & security | ☐ |
 | P2.3 | Admin audit log | Auth & security | ☐ |
 | P2.4 | OTP abuse protection: per-IP + global limits, CAPTCHA | Auth & security | ☐ |

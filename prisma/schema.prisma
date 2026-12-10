@@ -23,6 +23,25 @@ model User {
   cart      CartItem[]
   orders    Order[]
   addresses Address[]
+  sessions  Session[]
+}
+
+/// A signed-in device (D-059). The cookie holds a random token; only its SHA-256 is stored, so a database
+/// leak can't be replayed as cookies. Deleting or revoking the row signs that device out on its next request.
+model Session {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime // slides forward while used (30 days idle), never past createdAt + 180 days
+  revokedAt  DateTime?
+  ip         String?
+  userAgent  String?
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model OtpCode {

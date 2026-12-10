@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { expireStaleOrders } from "@/lib/order-expiry";
 import { isCronRequest } from "@/lib/cron-auth";
+import { pruneSessions } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -16,5 +17,7 @@ export async function GET(req: Request) {
     expired += r.expired;
     if (!r.more) break;
   }
-  return NextResponse.json({ expired });
+  // Housekeeping: sessions that ended over a week ago (D-059).
+  const sessionsPruned = await pruneSessions();
+  return NextResponse.json({ expired, sessionsPruned });
 }

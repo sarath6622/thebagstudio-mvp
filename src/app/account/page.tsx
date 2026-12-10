@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Package, LayoutDashboard, LogOut, Sparkles } from "lucide-react";
+import { ChevronRight, Package, LayoutDashboard, LogOut, Sparkles, MonitorSmartphone } from "lucide-react";
 import { currentVersion } from "@/data/releases";
-import { requireUser } from "@/lib/auth";
-import { logout } from "@/actions/auth";
+import { getSession, requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { logout, logoutEverywhere } from "@/actions/auth";
 import { maskPhone } from "@/lib/phone";
 import { NameEditor } from "@/components/NameEditor";
 
@@ -11,6 +12,15 @@ export const metadata: Metadata = { title: "Your account" };
 
 export default async function AccountPage() {
   const user = await requireUser("/account");
+  const [session, devices] = await Promise.all([
+    getSession(),
+    db.session.findMany({
+      where: { userId: user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { lastSeenAt: "desc" },
+      take: 10,
+      select: { id: true, lastSeenAt: true, userAgent: true },
+    }),
+  ]);
   return (
     <div className="mx-auto max-w-lg px-4 py-6 md:py-10 space-y-4">
       <div className="card p-5 flex items-center gap-4">
@@ -27,6 +37,24 @@ export default async function AccountPage() {
         {user.role === "ADMIN" && <Row href="/admin" icon={<LayoutDashboard className="size-5" />} label="Admin panel" />}
         <Row href="/releases" icon={<Sparkles className="size-5" />} label={`What's new · v${currentVersion}`} />
       </nav>
+      <section className="card p-5" aria-labelledby="devices">
+        <h2 id="devices" className="font-semibold flex items-center gap-2"><MonitorSmartphone className="size-4 text-brand" /> Signed-in devices</h2>
+        <ul className="mt-3 divide-y divide-line text-sm">
+          {devices.map((d) => (
+            <li key={d.id} className="py-2.5 flex items-baseline justify-between gap-3">
+              <span>
+                {deviceName(d.userAgent)}
+                {d.id === session?.id && <span className="ml-2 text-xs font-medium text-success">This device</span>}
+              </span>
+              <span className="text-xs text-muted whitespace-nowrap">{lastActive(d.lastSeenAt)}</span>
+            </li>
+          ))}
+        </ul>
+        <form action={logoutEverywhere} className="mt-2">
+          <button className="text-sm font-medium text-red-700 underline underline-offset-2">Log out of all devices</button>
+        </form>
+        <p className="text-xs text-muted mt-1">Use this if you lost a phone or signed in on someone else&apos;s device.</p>
+      </section>
       <form action={logout}>
         <button className="btn-outline w-full h-12 text-red-700">
           <LogOut className="size-4" /> Log out
@@ -34,6 +62,22 @@ export default async function AccountPage() {
       </form>
     </div>
   );
+}
+
+/** "Chrome on Android" from a user-agent string; good enough to recognise your own devices. */
+function deviceName(ua: string | null) {
+  if (!ua) return "Unknown device";
+  const os = /iPhone|iPad/.test(ua) ? (ua.includes("iPad") ? "iPad" : "iPhone") : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "device";
+  const browser = /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  return `${browser} on ${os}`;
+}
+
+function lastActive(d: Date) {
+  const mins = Math.round((Date.now() - d.getTime()) / 60_000);
+  if (mins < 60) return "Active now";
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 }
 
 function Row({ href, icon, label }: { href: string; icon: React.ReactNode; label: string }) {

@@ -1,31 +1,10 @@
-// Edge-safe session helpers (used by middleware and server code).
-import { SignJWT, jwtVerify } from "jose";
+// Edge-safe session constants (middleware + server). The session itself lives in the database (D-059,
+// src/lib/auth.ts); the middleware only checks that the cookie exists, as a cheap redirect.
 
-export const SESSION_COOKIE = "tbs_session";
-export const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+/** `__Host-` (production): only sent to this exact host over HTTPS, path /, can't be set by a subdomain. */
+export const SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-tbs_sid" : "tbs_sid";
+/** The JWT cookie used before v0.9.0; cleared on login/logout. */
+export const LEGACY_SESSION_COOKIE = "tbs_session";
 
-export type SessionPayload = { uid: string; role: "CUSTOMER" | "ADMIN"; phone: string };
-
-function key() {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret) throw new Error("AUTH_SECRET is not set");
-  return new TextEncoder().encode(secret);
-}
-
-export async function signSession(payload: SessionPayload) {
-  return new SignJWT(payload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_MAX_AGE}s`)
-    .sign(key());
-}
-
-export async function verifySession(token: string | undefined): Promise<SessionPayload | null> {
-  if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, key());
-    return payload as unknown as SessionPayload;
-  } catch {
-    return null;
-  }
-}
+export const SESSION_IDLE_DAYS = 30;
+export const SESSION_MAX_DAYS = 180;

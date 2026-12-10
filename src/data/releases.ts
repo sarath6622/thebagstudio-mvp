@@ -16,6 +16,20 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.9.0",
+    date: "2026-12-10",
+    title: "Safer logins, and log out of every device",
+    summary: "Logins are now kept by the store, so any device can be signed out at once. Everyone, including the shop's admins, needs to log in again once after this update.",
+    added: [
+      "\"Signed-in devices\" on the account page: which phones and computers are logged in, and when each was last used",
+      "\"Log out of all devices\", for a lost phone or a shared computer",
+    ],
+    changed: [
+      "You stay logged in for 30 days after your last visit (up to 6 months), instead of 30 days after logging in",
+      "When someone is made an admin, their earlier logins end, so the new access starts from a fresh login",
+    ],
+  },
+  {
     version: "0.8.3",
     date: "2026-12-10",
     title: "Daily payment check",

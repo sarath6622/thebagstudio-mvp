@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { normalizePhone, isAdminPhone, maskPhone } from "@/lib/phone";
 import { issueOtp, verifyOtp } from "@/lib/otp";
 import { sms, otpDevMode } from "@/lib/sms";
-import { endSession, requireUser, startSession } from "@/lib/auth";
+import { endSession, getSession, requireUser, revokeSessions, startSession } from "@/lib/auth";
 import { mergeGuestCart } from "@/lib/cart";
 
 export type OtpRequestResult =
@@ -44,6 +44,8 @@ export async function verifyOtpAction(phone: string, code: string): Promise<OtpV
     user = await db.user.create({ data: { phone: normalized, role: admin ? "ADMIN" : "CUSTOMER" } });
   } else if (admin && user.role !== "ADMIN") {
     user = await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } });
+    // Role changed: sessions signed in before it end (D-059).
+    await revokeSessions(user.id);
   }
   await startSession(user);
   await mergeGuestCart(user.id);
@@ -62,4 +64,13 @@ export async function logout() {
   await endSession();
   revalidatePath("/", "layout");
   redirect("/");
+}
+
+/** Sign out on every device, this one included (D-059). */
+export async function logoutEverywhere() {
+  const session = await getSession();
+  if (session) await revokeSessions(session.uid);
+  await endSession();
+  revalidatePath("/", "layout");
+  redirect("/login");
 }
