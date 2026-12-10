@@ -16,6 +16,20 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.14.0",
+    date: "2026-12-11",
+    title: "Browser security protections",
+    summary: "The site now tells browsers exactly what it is allowed to load, which protects customers if someone ever manages to slip harmful code into a page.",
+    added: [
+      "Security headers on every page: always use a secure connection, can't be shown inside another website (stops click-trap pages), no camera, microphone or location access",
+      "A content security policy: only the store's own code, Razorpay and Cloudflare's bot check may run. It starts in watch mode (problems are logged, nothing is blocked) and is switched on once the logs are clean",
+      "\"Ready for real customers?\" now also lists the security policy until it is switched on",
+    ],
+    fixed: [
+      "The admin dashboard could fail to open with \"Application error\" on the test site, and refunds finished at Razorpay weren't recorded there. A database update from version 0.8.2 had never been applied; it is now",
+    ],
+  },
+  {
     version: "0.13.1",
     date: "2026-12-10",
     title: "Safety checks on every action",

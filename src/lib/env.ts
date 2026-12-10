@@ -45,6 +45,7 @@ export function checkEnv(env: Env = process.env): EnvReport {
   if (set(env.AUTH_SECRET) && (env.AUTH_SECRET!.length < 32 || env.AUTH_SECRET === PLACEHOLDER)) launch.push("AUTH_SECRET is too short or the example value (use openssl rand -hex 32).");
   if (!set(env.CRON_SECRET)) launch.push("CRON_SECRET isn't set: the daily jobs (unpaid order expiry, payment check) refuse to run.");
   if (!set(env.TURNSTILE_SECRET_KEY)) launch.push("The login bot check is off (TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY).");
+  if (env.CSP_ENFORCE !== "true") launch.push("The Content Security Policy only reports problems (CSP_ENFORCE isn't true): check the [csp] lines in the server log are clean, then turn it on.");
   if (!set(env.BLOB_READ_WRITE_TOKEN)) launch.push("Product photos are saved to the server's disk (BLOB_READ_WRITE_TOKEN isn't set); on Vercel they'd be lost.");
 
   return { errors, launch };

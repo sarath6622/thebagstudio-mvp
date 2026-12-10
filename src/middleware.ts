@@ -1,12 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/session";
+import { buildCsp, cspHeaderName, newNonce } from "@/lib/csp";
 
 const USER_ROUTES = ["/account", "/orders", "/checkout", "/pay"];
 
 /**
- * A cheap redirect only (D-059): no session cookie on a signed-in route → login. Whether the session is
- * valid (not revoked or expired) and whether the user is an admin is checked against the database by the
- * pages and actions themselves (requireUser / requireAdmin), which never trust this.
+ * Runs on every page (not on static files, images or API routes):
+ * 1. Content Security Policy with a fresh nonce per request (D-065). Next.js reads the nonce from the
+ *    request header and adds it to its own scripts.
+ * 2. A cheap redirect only (D-059, D-064): no session cookie on a signed-in route → login. Whether the session
+ *    is valid and whether the user is an admin is checked against the database by the pages and actions
+ *    themselves (requireUser / requireAdmin), which never trust this.
  */
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
@@ -16,15 +20,19 @@ export async function middleware(req: NextRequest) {
     url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
   }
-  if (pathname.startsWith("/admin")) {
-    // Lets requireAdmin send the admin back here after the authenticator code (D-060).
-    const h = new Headers(req.headers);
-    h.set("x-tbs-path", pathname + search);
-    return NextResponse.next({ request: { headers: h } });
-  }
-  return NextResponse.next();
+
+  const csp = buildCsp(newNonce(), { dev: process.env.NODE_ENV === "development" });
+  const header = cspHeaderName(process.env.CSP_ENFORCE === "true");
+  const h = new Headers(req.headers);
+  h.set(header, csp);
+  // Lets requireAdmin send the admin back here after the authenticator code (D-060).
+  if (pathname.startsWith("/admin")) h.set("x-tbs-path", pathname + search);
+  const res = NextResponse.next({ request: { headers: h } });
+  res.headers.set(header, csp);
+  return res;
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/account/:path*", "/orders/:path*", "/checkout/:path*", "/pay/:path*"],
+  // Pages only: static files, optimised images, uploaded photos, placeholders and API routes need no CSP.
+  matcher: ["/((?!_next/static|_next/image|api/|uploads/|placeholder/|brand/|favicon\\.ico|icon|apple-icon|robots\\.txt|sitemap\\.xml).*)"],
 };

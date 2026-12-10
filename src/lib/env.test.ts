@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { assertEnv, checkEnv } from "./env";
 
 const LIVE = {
+  CSP_ENFORCE: "true",
   DATABASE_URL: "postgres://x",
   AUTH_SECRET: "a".repeat(64),
   PAYMENT_PROVIDER: "razorpay",
@@ -19,6 +20,10 @@ const LIVE = {
 };
 
 describe("env checks", () => {
+  it("a report-only CSP is a launch item", () => {
+    expect(checkEnv({ ...LIVE, CSP_ENFORCE: "" }).launch.join("\n")).toMatch(/CSP_ENFORCE/);
+  });
+
   it("a real launch setup has no problems", () => {
     expect(checkEnv(LIVE)).toEqual({ errors: [], launch: [] });
   });
