@@ -31,7 +31,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P0.1 | Order state machine (one place that allows/denies status moves) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.2 · D-049 |
 | P0.2 | Reserve stock when the order is placed; expire unpaid orders | Orders & payments foundation | ☑ 2026-12-10 · v0.7.3 · D-050 |
 | P0.3 | Single `markOrderPaid()`: the only code path that sets PAID | Orders & payments foundation | ☑ 2026-12-10 · v0.7.4 · D-051 |
-| P0.4 | `PaymentEvent` table (each gateway event processed once) + `Payment`/`Refund` ledger | Orders & payments foundation | ☐ |
+| P0.4 | `PaymentEvent` table (each gateway event processed once) + `Payment`/`Refund` ledger | Orders & payments foundation | ☑ 2026-12-10 · v0.7.5 · D-052 |
 | P0.5 | Reshape `PaymentGateway` interface for real gateways | Orders & payments foundation | ☐ |
 | P0.6 | Idempotent "Place order" (no duplicate orders on double tap) | Orders & payments foundation | ☐ |
 | P0.7 | Remove client-trusted payment success (`completePayment` outcome) | Orders & payments foundation | ☐ |
@@ -137,6 +137,7 @@ to be written twice. All of P0 can be built and tested with the existing dummy g
   - `Refund { id, paymentId, providerRefundId @unique?, amount Int, reason, status, createdBy, createdAt }`.
   - Keep `Order.paymentMethod`/`paymentRef` for display (the admin tables use them), set from the Payment row.
 - **Done when:** every rupee in or out has a row, and the order total is always derivable from Payment minus Refund rows.
+- **Done 2026-12-10 (v0.7.5, D-052):** migration `20261210170000_payment_ledger` (with a backfill for already-paid orders), `src/lib/ledger.ts`, wired into `markOrderPaid` (money recorded first; unacceptable payments get a pending refund) and the admin status change (COD collected on delivery / voided on cancel; captured payments refunded on cancel). Differences from the sketch: `providerOrderId` is nullable (COD/manual have none); `PaymentEvent` is unique on `(provider, eventId)`; COD has `pending` / `voided` statuses; one full refund per payment for now (partial refunds come with P1.4). Admin order page lists payments and refunds. Verified: 17 checks against Postgres + Playwright (online payment → admin cancel → "Refund to send" shown).
 
 ### P0.5 Reshape the `PaymentGateway` interface
 - **Problem:** `src/lib/payments.ts` has `verify({ orderId, outcome, method })`, which is shaped for the dummy. Razorpay needs

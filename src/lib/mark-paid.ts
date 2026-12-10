@@ -6,6 +6,7 @@ import { logOrderEvent } from "./order-events";
 import { canTransition, isPaidStatus, transitionError } from "./order-state";
 import { OrderTransitionError, transitionOrder } from "./order-transition";
 import { OutOfStockError, holdStock } from "./stock";
+import { recordGatewayPayment, requestRefund } from "./ledger";
 
 /**
  * The ONLY way an unpaid (or expired) order becomes PAID (D-051). Used by the payment page today, and by
@@ -13,13 +14,16 @@ import { OutOfStockError, holdStock } from "./stock";
  * "Mark confirmed" (bank transfer etc.). `transitionOrder` refuses unpaid → PAID without the `payment`
  * this passes, so other code can't skip these checks.
  *
- * - Amount must equal the order total exactly (paise). A mismatch is logged on the order and NOT marked paid.
- * - Idempotent: the same payment reference arriving again (webhook retry, return handler + webhook) is a
- *   no-op success. A *different* payment for an already-paid order is flagged on the order for a refund.
- * - In one transaction: guarded status change, stock hold (no-op if already held), and clearing those items
- *   from the buyer's cart (by the order's owner, so it works without a logged-in user, e.g. from a webhook).
+ * Money first (D-052): a gateway payment is written to the ledger (Payment row, idempotent by its id)
+ * BEFORE we try to confirm the order. If the order then can't be confirmed (wrong amount, already paid by
+ * another payment, cancelled, sold out), the payment gets a pending Refund and a "Refund …" history line.
  *
- * Runs its own transaction. Plan P0.4 adds the Payment ledger row inside it.
+ * - Amount must equal the order total exactly (paise).
+ * - Idempotent: the same payment arriving again (webhook retry, return handler + webhook, even at the same
+ *   moment) is a no-op success.
+ * - In one transaction: guarded status change, stock hold (no-op if already held), the COD / manual
+ *   Payment row, and clearing those items from the buyer's cart (by the order's owner, so it works without
+ *   a logged-in user, e.g. from a webhook).
  */
 export type PaymentSource = "gateway" | "cod" | "admin";
 
@@ -28,60 +32,86 @@ export type MarkPaidInput = {
   /** Amount actually paid, in paise. For COD and admin confirmations, the order total. */
   amount: number;
   source: PaymentSource;
+  /** Gateway name (`gateway.name`: dummy | razorpay). Required for source "gateway". */
+  provider?: string;
   /** UPI | CARD | NETBANKING | COD. Admin confirmations keep the order's existing method if not given. */
   method?: string;
-  /** Gateway payment id ("COD" for cash on delivery). Used to recognise the same payment arriving twice. */
+  /** Gateway payment id. Required for source "gateway"; recognises the same payment arriving twice. */
   reference?: string;
-  /** Required for source "admin": how it was paid (shown in the order history). */
+  /** Required for source "admin": how it was paid (shown in the order history and on the Payment row). */
   note?: string;
+  /** Source "admin": the admin's user id, stored on the Payment row. */
+  adminId?: string;
 };
 
 export type MarkPaidResult =
   | { ok: true; alreadyPaid: boolean }
   | {
       ok: false;
-      reason: "not_found" | "not_payable" | "amount_mismatch" | "duplicate_payment" | "out_of_stock" | "changed" | "note_required";
+      reason:
+        | "not_found"
+        | "not_payable"
+        | "amount_mismatch"
+        | "duplicate_payment"
+        | "out_of_stock"
+        | "changed"
+        | "note_required"
+        | "bad_input";
       message: string;
     };
 
-const fail = (reason: Extract<MarkPaidResult, { ok: false }>["reason"], message: string): MarkPaidResult => ({ ok: false, reason, message });
+type Failure = Extract<MarkPaidResult, { ok: false }>;
+const fail = (reason: Failure["reason"], message: string): Failure => ({ ok: false, reason, message });
 
 export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResult> {
   const { orderId, amount, source } = input;
   const actor = source === "admin" ? "admin" : "system";
   const note = input.note?.trim().slice(0, 200);
   if (source === "admin" && !note) return fail("note_required", "Add a note saying how this order was paid.");
+  if (source === "gateway" && (!input.reference || !input.provider)) return fail("bad_input", "Payment reference missing.");
+  if (!Number.isInteger(amount) || amount <= 0) return fail("bad_input", "Invalid payment amount.");
 
   const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
   if (!order) return fail("not_found", "Order not found.");
 
-  // Already paid: the same payment again is fine; a different one means the customer paid twice.
+  // 1. Money first: put the gateway payment on record whatever happens next.
+  const payment =
+    source === "gateway"
+      ? await recordGatewayPayment({ orderId, provider: input.provider!, providerPaymentId: input.reference!, amount, method: input.method })
+      : null;
+  if (payment && payment.orderId !== orderId) {
+    console.error(`[payments] ${input.reference} is recorded for order ${payment.orderId}, not ${orderId}`);
+    return fail("bad_input", "This payment belongs to a different order.");
+  }
+
+  /** The order can't take this gateway payment: refund it (logged once per payment) and report why. */
+  const refundAndFail = async (reason: Failure["reason"], why: string, message: string) => {
+    if (payment) {
+      console.error(`[payments] refund needed on ${order.number} (${input.reference}): ${why}`);
+      await requestRefund(db, { paymentId: payment.id, orderId, reason: why, createdBy: "system", actor: "system" });
+    }
+    return fail(reason, message);
+  };
+
+  // 2. Already paid: the same payment again is fine; a different one means the customer paid twice.
   if (isPaidStatus(order.status)) {
     if (input.reference && order.paymentRef === input.reference) return { ok: true, alreadyPaid: true };
-    if (source === "gateway") {
-      console.error(`[payments] second payment ${input.reference} for already-paid order ${order.number}`);
-      await logOrderEvent(db, orderId, {
-        actor: "system",
-        message: `Another payment of ${formatINR(amount)} arrived (${input.reference ?? "no reference"}) for this already-paid order. Refund it.`,
-      });
-    }
-    return fail("duplicate_payment", "This order is already paid.");
+    return refundAndFail("duplicate_payment", "the order was already paid", "This order is already paid.");
   }
-
-  if (!canTransition(order.status, "PAID", actor)) return fail("not_payable", transitionError(order.status, "PAID"));
-
+  if (!canTransition(order.status, "PAID", actor)) {
+    return refundAndFail("not_payable", `the order is ${order.status.toLowerCase().replace("_", " ")}`, transitionError(order.status, "PAID"));
+  }
   if (amount !== order.total) {
-    console.error(`[payments] amount mismatch on ${order.number}: paid ${amount}, total ${order.total}`);
     await logOrderEvent(db, orderId, {
       actor: "system",
-      message: `Payment of ${formatINR(amount)} doesn't match the order total ${formatINR(order.total)} (${input.reference ?? "no reference"}). Not marked as paid.`,
+      message: `Payment of ${formatINR(amount)} doesn't match the order total ${formatINR(order.total)}. Not marked as paid.`,
     });
-    return fail("amount_mismatch", "The amount paid doesn't match the order total. The shop has been notified.");
+    return refundAndFail("amount_mismatch", "wrong amount paid", "The amount paid doesn't match the order total. The shop has been notified.");
   }
 
+  // 3. Confirm the order.
   const message =
     source === "cod" ? "Confirmed: cash on delivery" : source === "admin" ? `Marked as paid by the shop: ${note}` : `Payment received (${input.method ?? "online"})`;
-
   try {
     await db.$transaction(async (tx) => {
       await transitionOrder(tx, {
@@ -91,27 +121,29 @@ export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResul
         actor,
         payment: { amount, reference: input.reference ?? null },
         data: {
-          paymentMethod: input.method ?? order.paymentMethod,
-          paymentRef: input.reference ?? order.paymentRef,
+          paymentMethod: source === "cod" ? "COD" : (input.method ?? order.paymentMethod),
+          paymentRef: input.reference ?? (source === "cod" ? "COD" : order.paymentRef),
           reservedUntil: null,
         },
         message,
       });
       // Placed orders already hold stock (D-050); this takes it only for expired or pre-v0.7.3 orders.
       await holdStock(tx, orderId, order.items);
+      // COD: money is due on delivery (captured when the shop marks it Delivered). Manual: received.
+      if (source === "cod") {
+        await tx.payment.create({ data: { orderId, provider: "cod", amount, method: "COD", status: "pending" } });
+      } else if (source === "admin") {
+        await tx.payment.create({
+          data: { orderId, provider: "manual", amount, method: order.paymentMethod, status: "captured", note, createdBy: input.adminId },
+        });
+      }
       await tx.cartItem.deleteMany({ where: { userId: order.userId, productId: { in: order.items.map((i) => i.productId) } } });
     });
   } catch (e) {
     if (e instanceof OutOfStockError) {
-      if (source === "gateway") {
-        // TODO(P1.4): refund automatically. Until then the shop sees this on the order.
-        console.error(`[payments] paid order ${order.number} can't be fulfilled: ${e.itemName} sold out`);
-        await logOrderEvent(db, orderId, {
-          actor: "system",
-          message: `Payment of ${formatINR(amount)} received (${input.reference ?? "no reference"}), but “${e.itemName}” sold out. Refund it.`,
-        });
-      }
-      return fail("out_of_stock", source === "admin" ? `Not enough stock of “${e.itemName}” to confirm this order.` : e.message);
+      if (source === "admin") return fail("out_of_stock", `Not enough stock of “${e.itemName}” to confirm this order.`);
+      // TODO(P1.4): the pending refund is sent to the gateway automatically.
+      return refundAndFail("out_of_stock", `“${e.itemName}” sold out before the payment arrived`, e.message);
     }
     if (e instanceof OrderTransitionError) {
       // Changed meanwhile. If it was this same payment landing twice at once, that's success.
@@ -119,6 +151,8 @@ export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResul
       if (now && isPaidStatus(now.status) && input.reference && now.paymentRef === input.reference) {
         return { ok: true, alreadyPaid: true };
       }
+      // Paid by a different payment a moment ago: this one goes back.
+      if (now && isPaidStatus(now.status)) return refundAndFail("duplicate_payment", "the order was already paid", "This order is already paid.");
       return fail("changed", e.message);
     }
     throw e;

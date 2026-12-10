@@ -90,7 +90,11 @@ async function clean() {
   const users = await db.user.findMany({ where: { phone: { startsWith: PHONE_PREFIX } }, select: { id: true } });
   const ids = users.map((u) => u.id);
   const reviews = await db.review.findMany({ where: { userId: { in: ids } }, select: { productId: true } });
-  const o = await db.order.deleteMany({ where: { OR: [{ number: { startsWith: ORDER_PREFIX } }, { userId: { in: ids } }] } });
+  const demoOrders = { OR: [{ number: { startsWith: ORDER_PREFIX } }, { userId: { in: ids } }] };
+  // Ledger rows block order deletion (D-052), so remove the demo orders' money rows first.
+  await db.refund.deleteMany({ where: { payment: { order: demoOrders } } });
+  await db.payment.deleteMany({ where: { order: demoOrders } });
+  const o = await db.order.deleteMany({ where: demoOrders });
   await db.review.deleteMany({ where: { userId: { in: ids } } });
   const u = await db.user.deleteMany({ where: { id: { in: ids } } });
   await refreshRatings([...new Set(reviews.map((r) => r.productId))]);
@@ -234,6 +238,7 @@ async function main() {
     const c = dr.cust;
     const gift = rand() < 0.08;
     const shipName = gift ? `${pick(FIRST)} ${c.name.split(" ").slice(-1)[0]}` : c.name;
+    const payId = method !== "COD" && paid ? `pay_${id36(14)}` : null;
     const order = await db.order.create({
       data: {
         number: `${ORDER_PREFIX}${id36(7)}`,
@@ -245,7 +250,7 @@ async function main() {
         shipping,
         total: subtotal + shipping,
         paymentMethod: method,
-        paymentRef: method === "COD" ? (paid ? "COD" : null) : paid ? `pay_${id36(14)}` : null,
+        paymentRef: method === "COD" ? (paid ? "COD" : null) : payId,
         courier,
         trackingNumber: tracking,
         adminNote: rand() < 0.04 ? pick(["Customer asked for gift wrap", "Call before delivery, gate is locked", "Deliver after 6 pm", "Repeat customer, add a thank-you card"]) : null,
@@ -259,6 +264,25 @@ async function main() {
         updatedAt: events[events.length - 1].createdAt,
         items: { create: items.map((l) => ({ productId: l.p.id, name: l.p.name, price: l.p.price, quantity: l.qty, image: l.p.images[0]?.url })) },
         events: { create: events },
+        // Ledger (D-052): paid orders have a Payment row; COD is collected on delivery; shop-cancelled
+        // online payments were refunded, shop-cancelled COD was never collected.
+        payments: paid
+          ? {
+              create: [
+                {
+                  provider: method === "COD" ? "cod" : "dummy",
+                  providerPaymentId: payId,
+                  amount: subtotal + shipping,
+                  method,
+                  status: method === "COD" ? (status === "DELIVERED" ? "captured" : status === "CANCELLED" ? "voided" : "pending") : "captured",
+                  createdAt: t(paidAt),
+                  ...(method !== "COD" && status === "CANCELLED"
+                    ? { refunds: { create: [{ amount: subtotal + shipping, reason: "order cancelled by the shop", status: "processed", createdBy: "system" }] } }
+                    : {}),
+                },
+              ],
+            }
+          : undefined,
       },
     });
     made++;

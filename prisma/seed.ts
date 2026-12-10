@@ -58,6 +58,7 @@ async function main() {
   console.log("Seeding…");
   await db.$transaction([
     db.reviewPhoto.deleteMany(), db.review.deleteMany(), db.cartItem.deleteMany(), db.orderItem.deleteMany(),
+    db.refund.deleteMany(), db.payment.deleteMany(), db.paymentEvent.deleteMany(),
     db.order.deleteMany(), db.productImage.deleteMany(), db.product.deleteMany(), db.category.deleteMany(),
   ]);
 

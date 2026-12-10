@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { OrderStatusSelect } from "@/components/admin/OrderStatusSelect";
 import { ShippingForm } from "@/components/admin/ShippingForm";
 import { AdminNoteForm } from "@/components/admin/AdminNoteForm";
+import { orderLedger } from "@/lib/ledger";
 
 export const metadata = { title: "Order" };
 
@@ -15,6 +16,9 @@ const when = (d: Date) => d.toLocaleString("en-IN", { dateStyle: "medium", timeS
 const short = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 const PAY_LABEL: Record<string, string> = { UPI: "UPI", CARD: "Card", NETBANKING: "Net banking", COD: "Cash on delivery" };
+const PAYMENT_KIND: Record<string, string> = { dummy: "Online (test gateway)", razorpay: "Online (Razorpay)", cod: "Cash on delivery", manual: "Confirmed by the shop" };
+const PAYMENT_STATUS: Record<string, string> = { captured: "Received", pending: "To collect on delivery", voided: "Not collected (cancelled)" };
+const REFUND_STATUS: Record<string, string> = { pending: "to send", processed: "sent", failed: "failed" };
 const STEP_OF: Record<string, number> = { PENDING_PAYMENT: 0, PAYMENT_FAILED: 0, PAID: 1, SHIPPED: 2, DELIVERED: 3, CANCELLED: -1, EXPIRED: -1 };
 
 /**
@@ -33,7 +37,10 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
   });
   if (!order) notFound();
 
-  const spent = await db.order.aggregate({ where: { userId: order.userId, status: { in: REVENUE_STATUSES } }, _sum: { total: true }, _count: true });
+  const [spent, ledger] = await Promise.all([
+    db.order.aggregate({ where: { userId: order.userId, status: { in: REVENUE_STATUSES } }, _sum: { total: true }, _count: true }),
+    orderLedger(order.id),
+  ]);
 
   const qty = order.items.reduce((n, i) => n + i.quantity, 0);
   const shippable = ["PAID", "SHIPPED", "DELIVERED"].includes(order.status);
@@ -217,6 +224,38 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
                 </span>
               </div>
               {order.paymentRef && order.paymentRef !== "COD" && <p className="text-xs text-muted font-mono break-all">{order.paymentRef}</p>}
+              {/* Money ledger (D-052): every payment and refund on record for this order. */}
+              {ledger.payments.length > 0 && (
+                <ul className="pt-2 mt-2 border-t border-line space-y-2 text-xs" aria-label="Payments and refunds">
+                  {ledger.payments.map((p) => (
+                    <li key={p.id} className="space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span>
+                          {PAYMENT_KIND[p.provider] ?? p.provider}
+                          {p.method && p.provider !== "cod" ? ` · ${PAY_LABEL[p.method] ?? p.method}` : ""}
+                          <span className="text-muted"> · {short(p.createdAt)}</span>
+                        </span>
+                        <span className="tabular-nums font-medium whitespace-nowrap">{formatINR(p.amount)}</span>
+                      </div>
+                      <p className="text-muted">{PAYMENT_STATUS[p.status] ?? p.status}{p.note ? ` · ${p.note}` : ""}</p>
+                      {p.refunds.map((r) => (
+                        <div key={r.id} className="flex items-baseline justify-between gap-2 pl-3 border-l-2 border-line">
+                          <span className={r.status === "pending" ? "text-amber-700 font-medium" : r.status === "failed" ? "text-red-700 font-medium" : "text-muted"}>
+                            Refund {REFUND_STATUS[r.status] ?? r.status} · {r.reason}
+                          </span>
+                          <span className="tabular-nums whitespace-nowrap">−{formatINR(r.amount)}</span>
+                        </div>
+                      ))}
+                    </li>
+                  ))}
+                  {(ledger.refundPending > 0 || ledger.refunded > 0) && (
+                    <li className="flex justify-between pt-1 border-t border-line font-medium">
+                      <span>Kept after refunds</span>
+                      <span className="tabular-nums">{formatINR(ledger.received - ledger.refunded - ledger.refundPending)}</span>
+                    </li>
+                  )}
+                </ul>
+              )}
             </div>
           </section>
 

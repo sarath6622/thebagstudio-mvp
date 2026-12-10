@@ -13,6 +13,7 @@ import { canTransition, isOrderStatus, transitionError } from "@/lib/order-state
 import { transitionOrder } from "@/lib/order-transition";
 import { OutOfStockError, holdStock, releaseStock } from "@/lib/stock";
 import { markOrderPaid } from "@/lib/mark-paid";
+import { syncLedgerForStatus } from "@/lib/ledger";
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -161,7 +162,7 @@ export async function deleteCategory(id: string): Promise<FormState> {
  * e.g. "Bank transfer, UTR 1234"); that path goes through markOrderPaid() like every payment (D-051).
  */
 export async function updateOrderStatus(orderId: string, status: string, paidNote?: string): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   if (!isOrderStatus(status)) return { error: "Unknown status" };
   const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
   if (!order) return { error: "Order not found" };
@@ -169,7 +170,7 @@ export async function updateOrderStatus(orderId: string, status: string, paidNot
   if (!canTransition(order.status, status, "admin")) return { error: transitionError(order.status, status) };
 
   if (status === "PAID" && !REVENUE_STATUSES.includes(order.status)) {
-    const res = await markOrderPaid({ orderId, amount: order.total, source: "admin", note: paidNote });
+    const res = await markOrderPaid({ orderId, amount: order.total, source: "admin", note: paidNote, adminId: admin.id });
     if (!res.ok) return { error: res.message };
     revalidateOrder(orderId);
     return { ok: true };
@@ -184,6 +185,8 @@ export async function updateOrderStatus(orderId: string, status: string, paidNot
       if (status === "CANCELLED" && (await releaseStock(tx, orderId, order.items))) {
         await logOrderEvent(tx, orderId, { actor: "admin", message: "Stock returned" });
       }
+      // Money (D-052): delivered COD is collected; cancelling voids uncollected COD and refunds captured payments.
+      await syncLedgerForStatus(tx, orderId, status, admin.id);
     });
   } catch (e) {
     if (e instanceof OutOfStockError) return { error: `Not enough stock of “${e.itemName}” to confirm this order.` };

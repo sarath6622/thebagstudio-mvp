@@ -165,6 +165,7 @@ model Order {
   updatedAt     DateTime    @updatedAt
   items         OrderItem[]
   events        OrderEvent[]
+  payments      Payment[]
 
   @@index([status, createdAt])
   @@index([createdAt])
@@ -194,4 +195,57 @@ model OrderItem {
   price     Int
   quantity  Int
   image     String?
+}
+
+/// Money ledger (D-052). One row per payment that reached us (or, for COD, is due). Append-only: rows are never
+/// deleted (the order can't be deleted while it has any), and `status` only moves forward.
+model Payment {
+  id                String   @id @default(cuid())
+  orderId           String
+  order             Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  provider          String // dummy | razorpay | cod | manual
+  providerOrderId   String?  @unique // gateway's order id (Razorpay order_…), set when checkout starts (P1.1)
+  providerPaymentId String?  @unique // gateway's payment id (pay_…); null for COD / manual
+  amount            Int // paise actually paid (COD/manual: the order total)
+  method            String? // UPI | CARD | NETBANKING | COD | null (manual)
+  status            String // captured | pending (COD to collect) | voided (COD cancelled before collection)
+  note              String? // manual confirmations: how it was paid
+  createdBy         String? // user id of the admin for manual confirmations
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  refunds           Refund[]
+
+  @@index([orderId])
+}
+
+/// Money going back to a customer (D-052). Created as `pending`; the gateway refund (P1.4) moves it to processed/failed.
+model Refund {
+  id               String   @id @default(cuid())
+  paymentId        String
+  payment          Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  providerRefundId String?  @unique
+  amount           Int // paise
+  reason           String
+  status           String // pending | processed | failed
+  createdBy        String // "system" or the admin's user id
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([paymentId])
+  @@index([status])
+}
+
+/// Every webhook/event a payment provider sends, stored before it's processed (D-052). The unique
+/// (provider, eventId) makes a re-delivered event a no-op. Used by the Razorpay webhook (P1.3).
+model PaymentEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String
+  type        String
+  payload     Json
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  error       String?
+
+  @@unique([provider, eventId])
 }

@@ -130,8 +130,9 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
     orderId,
     amount: order.total,
     source: method === "COD" ? "cod" : "gateway",
+    provider: gateway.name,
     method,
-    reference: result.reference,
+    reference: method === "COD" ? undefined : result.reference,
   });
   return paid.ok ? { ok: true } : { ok: false, error: paid.message };
 }

@@ -16,6 +16,21 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.7.5",
+    date: "2026-12-10",
+    title: "A record of every payment and refund",
+    summary: "Every rupee that comes in or goes back now has its own record, shown on the order page.",
+    added: [
+      "The Payment box on each admin order page now lists every payment and refund for that order, with the amount, how it was paid, when, and its status (Received, To collect on delivery, Refund to send)",
+      "When you cancel an order that was paid online, a refund to send is recorded automatically, and the order history says how much to refund",
+      "Payments that can't be accepted (wrong amount, a second payment for the same order, or a payment for a cancelled or sold-out order) are still recorded, with a refund to send",
+    ],
+    changed: [
+      "Cash on delivery is recorded as \"to collect\" when the order is confirmed and as received when you mark it Delivered. If you cancel it before delivery, it's marked as not collected",
+      "Orders that were already paid before this update have their payment added to the record",
+    ],
+  },
+  {
     version: "0.7.4",
     date: "2026-12-10",
     title: "One safe path for every payment",
