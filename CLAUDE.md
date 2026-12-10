@@ -10,6 +10,7 @@ Repo: https://github.com/sarath6622/thebagstudio-mvp (branch `main`).
 - Production holds 21 **sample** products (no reviews) for the client demo.
 - **v0.7.0 brand look (D-042):** client's TBS logo (yellow #FFE300, transparent, `public/brand/tbs-logo.webp`; source in `docs/brand/`), charcoal + logo yellow, Montserrat headings + Poppins text. Tailwind token names are still `navy`/`accent`/`gold-*` (now charcoal/yellow). See "UI system" in architecture.md.
 - **Not ready for real orders yet:** payment is the dummy gateway (Razorpay needed), and demo-mode OTP lets anyone log in as any number.
+- **Production readiness work is planned in `docs/context/production-readiness-plan.md`** (orders/payments foundation → Razorpay → auth/security → ops → scale → launch). Work its tracker top to bottom, one item at a time, and tick items off there.
 - **Admin (v0.4.0–0.5.0):** its own sidebar shell (no shop header), sortable/filterable tables with bulk actions for orders, products, customers, reviews; dashboard charts; order detail with tracking, notes, history, invoices; reports; CSV exports. Detail pages (product editor, order, customer) use a sticky action bar + two columns (D-032); follow that for new ones. Colour = meaning only (D-039): one data blue, gold for a single highlight, green/amber/red for status. See "Admin" in architecture.md.
 - **v0.5.1:** only buyers can review a product (D-036); checkout redesigned with PIN code autofill from India Post via `/api/pincode/[pin]` (D-037, D-038).
 - Open items: see the latest file in `docs/context/sessions/`.
@@ -20,6 +21,7 @@ Detailed context lives in `docs/context/` — read the relevant parts before cha
 - `docs/context/decisions.md` — numbered decision log (D-xxx) with reasons and trade-offs
 - `docs/context/sessions/` — one log per working session (what was asked, what changed, open items). Read the latest 1–2.
 - `docs/context/msg91-dlt-setup.md` — how to switch from demo OTP to real SMS
+- `docs/context/production-readiness-plan.md` — the ordered plan (with tracker) for making the store safe for real orders and money
 
 ## Commands
 - `npm run db:local` — start local Postgres (prisma dev, ports 51213–51215). Needed before `npm run dev`.
@@ -42,6 +44,7 @@ Detailed context lives in `docs/context/` — read the relevant parts before cha
 - Status/role fields are plain strings (not Prisma enums) — valid values listed in schema comments and `ORDER_STATUS_LABEL`.
 - Mutations are Server Actions in `src/actions/*` — every admin action calls `requireAdmin()` itself (middleware is not the only guard).
 - Filters are URL-driven (`useFilters` hook) — never keep filter state only in React state.
+- Every store route gets a `loading.tsx` skeleton (`Sk`/`CardSk` from `components/Skeleton.tsx`): routes are dynamic, so without one taps give no feedback (D-045). Judge navigation speed on a production build, never on `npm run dev` (it never prefetches).
 - No native `<select>` or date inputs: use `Select`, `DatePicker` and `DateRangePicker` from `src/components/ui/` (D-041). Colour carries meaning only (D-039).
 - Swappable integrations sit behind interfaces: `src/lib/sms.ts`, `src/lib/payments.ts`, `src/lib/uploads.ts`.
 - Brand: yellow `btn-accent` (charcoal text) = the one primary action per screen; charcoal (`navy` tokens) for surfaces/links. Never yellow text on white: use `text-gold-ink`; stars use `star`. The logo image only goes on charcoal.
