@@ -16,6 +16,20 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.7.2",
+    date: "2026-12-10",
+    title: "Safer order status changes",
+    summary: "Groundwork for real online payments: an order can now only move between statuses in ways that make sense.",
+    changed: [
+      "In the admin order page, the status menu now only lists the statuses the order can move to next (for example, a shipped order offers Delivered, Cancelled, or back to Confirmed)",
+      "An unpaid order has to be marked Confirmed before it can be marked Shipped or Delivered, so its stock is always taken first",
+    ],
+    fixed: [
+      "If two people (or two browser tabs) changed the same order at the same moment, both changes could go through. Now the second one is stopped with \"This order was just updated by someone else\" and nothing is changed twice, including stock",
+      "A payment result arriving late can no longer move an order that has already been shipped or cancelled",
+    ],
+  },
+  {
     version: "0.7.1",
     date: "2026-12-10",
     title: "Faster-feeling taps on phones",

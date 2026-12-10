@@ -10,6 +10,8 @@ import { shippingFor } from "@/lib/money";
 import { gateway, type PaymentMethod } from "@/lib/payments";
 import { orderNumber } from "@/lib/utils";
 import { logOrderEvent } from "@/lib/order-events";
+import { canTransition } from "@/lib/order-state";
+import { transitionOrder } from "@/lib/order-transition";
 
 const addressSchema = z.object({
   name: z.string().trim().min(2, "Enter the recipient's name"),
@@ -80,7 +82,8 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
   const user = await requireUser();
   const order = await db.order.findFirst({ where: { id: orderId, userId: user.id }, include: { items: true } });
   if (!order) return { ok: false, error: "Order not found" };
-  if (!["PENDING_PAYMENT", "PAYMENT_FAILED"].includes(order.status)) return { ok: true };
+  // Already paid/shipped/cancelled: nothing to do (the order page shows where it stands).
+  if (!canTransition(order.status, "PAID", "system")) return { ok: true };
 
   const result =
     method === "COD"
@@ -88,8 +91,18 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
       : await gateway.verify({ orderId, outcome, method });
 
   if (!result.ok) {
-    await db.order.update({ where: { id: orderId }, data: { status: "PAYMENT_FAILED", paymentMethod: method } });
-    await logOrderEvent(db, orderId, { actor: "system", status: "PAYMENT_FAILED", message: `Payment failed (${method})${result.reason ? `: ${result.reason}` : ""}` });
+    try {
+      await transitionOrder(db, {
+        orderId,
+        from: order.status,
+        to: "PAYMENT_FAILED",
+        actor: "system",
+        data: { paymentMethod: method },
+        message: `Payment failed (${method})${result.reason ? `: ${result.reason}` : ""}`,
+      });
+    } catch {
+      // Lost a race (e.g. a payment just succeeded in another tab): leave the order as it is now.
+    }
     revalidatePath(`/orders/${orderId}`);
     return { ok: false, error: result.reason };
   }
@@ -103,13 +116,13 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
         });
         if (updated.count === 0) throw new Error(`“${item.name}” just went out of stock.`);
       }
-      await tx.order.update({
-        where: { id: orderId },
-        data: { status: "PAID", paymentMethod: method, paymentRef: result.reference },
-      });
-      await logOrderEvent(tx, orderId, {
+      // Guarded: a second concurrent confirmation fails here and its stock decrement rolls back.
+      await transitionOrder(tx, {
+        orderId,
+        from: order.status,
+        to: "PAID",
         actor: "system",
-        status: "PAID",
+        data: { paymentMethod: method, paymentRef: result.reference },
         message: method === "COD" ? "Confirmed: cash on delivery" : `Payment received (${method})`,
       });
       await tx.cartItem.deleteMany({
@@ -126,9 +139,12 @@ export async function completePayment(orderId: string, method: PaymentMethod, ou
 export async function cancelOrder(orderId: string) {
   const user = await requireUser();
   const order = await db.order.findFirst({ where: { id: orderId, userId: user.id } });
-  if (!order || !["PENDING_PAYMENT", "PAYMENT_FAILED"].includes(order.status)) return;
-  await db.order.update({ where: { id: orderId }, data: { status: "CANCELLED" } });
-  await logOrderEvent(db, orderId, { actor: "customer", status: "CANCELLED", message: "Cancelled by the customer" });
+  if (!order || !canTransition(order.status, "CANCELLED", "customer")) return;
+  try {
+    await transitionOrder(db, { orderId, from: order.status, to: "CANCELLED", actor: "customer", message: "Cancelled by the customer" });
+  } catch {
+    // Paid in another tab a moment ago: don't cancel. The page reload shows the new status.
+  }
   revalidatePath(`/orders/${orderId}`);
   revalidatePath("/orders");
 }

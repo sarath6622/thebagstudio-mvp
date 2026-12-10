@@ -12,15 +12,10 @@ export function orderNumber() {
   return "TBS-" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase();
 }
 
-export const ORDER_STATUS_LABEL: Record<string, string> = {
-  PENDING_PAYMENT: "Awaiting payment",
-  PAYMENT_FAILED: "Payment failed",
-  PAID: "Confirmed",
-  SHIPPED: "Shipped",
-  DELIVERED: "Delivered",
-  CANCELLED: "Cancelled",
-};
-
-/** Orders in these statuses have been paid (or are COD-confirmed) and count towards revenue. */
-export const REVENUE_STATUSES = ["PAID", "SHIPPED", "DELIVERED"];
-export const ORDER_STATUSES = Object.keys(ORDER_STATUS_LABEL);
+// Order statuses live in the state machine; re-exported here for existing imports.
+import { ORDER_STATUS_LABEL as LABELS, ORDER_STATUSES as STATUSES, REVENUE_STATUSES as REVENUE } from "./order-state";
+/** Loosely typed so lookups with a plain DB string compile; falls back to the raw value at call sites. */
+export const ORDER_STATUS_LABEL: Record<string, string> = LABELS;
+// Mutable copies: Prisma's `in` filter doesn't accept readonly arrays.
+export const REVENUE_STATUSES: string[] = [...REVENUE];
+export const ORDER_STATUSES: string[] = [...STATUSES];

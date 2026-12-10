@@ -192,3 +192,22 @@ Measured on a production build (`next start`, 400 ms emulated latency, signed-in
 Gotchas:
 - `npm run dev` never prefetches, so it can't show this improvement; measure on a production build in a scratch copy.
 - Entering `/admin` from the store briefly shows the root (home-shaped) skeleton, because the admin layout is a new segment under the root boundary. That's acceptable for an admin-only path; a `(store)` route group would scope it if it ever matters.
+
+**D-046 · Stay on Next.js; never rely on middleware alone for auth** (2026-12-10)
+Asked whether to leave Next.js for plain React because of past CVEs. No: plain React still needs a server for auth, orders and payments, and hand-writing that adds risk. The two big CVEs were CVE-2025-29927 (crafted header skips middleware; we'd have been safe anyway because pages, layouts and actions check auth themselves) and CVE-2025-55182 "React2Shell" (RCE in React Server Components, a React bug; fixed in Next 15.5.7+). We're on `next@15.5.29`. Defence: patch fast (Dependabot, same-day for security advisories, plan P3.3), keep auth checks in every page/layout/action/route, and treat middleware as a convenience redirect only.
+
+**D-047 · Modular monolith, not microservices** (2026-12-10)
+One Next.js app with modules separated by folder (`src/lib/<module>`), scaling on Vercel (serverless) + Neon Postgres + caching + background jobs. Microservices solve a large-team problem we don't have and would make the system harder for one or two people to debug. Split a module out only when it proves it needs to.
+
+**D-048 · Payment gateway: Razorpay, after the order/payment foundation** (2026-12-10)
+The client has a Razorpay account. Build the foundation first (`docs/context/production-readiness-plan.md` P0: state machine, stock reserved at order time, single `markOrderPaid`, payment event and ledger tables, new gateway interface, idempotent place order), then integrate Razorpay in test mode (P1), and switch to live keys only at launch (P5.5). Integrating first would mean writing it twice against the dummy-shaped `PaymentGateway`, and the current flow trusts the browser's "success".
+
+**D-049 · Order state machine; `transitionOrder` is the only writer of `Order.status`** (2026-12-10, v0.7.2, plan P0.1)
+Status rules were scattered across `updateOrderStatus`, `completePayment`, `cancelOrder` and `updateShipping`, and every write was an unconditional update, so a late payment result or a double tap could overwrite a newer status (e.g. pull a shipped order back to paid) and two concurrent confirmations could both take stock. Now `src/lib/order-state.ts` holds one table of `from → to → actors`, and `src/lib/order-transition.ts` `transitionOrder()` applies it with a guarded `updateMany where { id, status: from }` that throws if the order changed meanwhile (rolling back the surrounding transaction).
+Choices:
+- Actors: `customer`, `admin`, `system` (payment gateway/jobs). `system` can never move an order backwards after payment; this is what will make Razorpay webhooks safe to replay.
+- Admin keeps one-step undo (SHIPPED → PAID, DELIVERED → SHIPPED) and may cancel after delivery (until the refund flow, P1.4), because the old UI allowed these and shops mis-click.
+- New: an unpaid order can't jump straight to Shipped/Delivered; confirm it first (stock is taken at that step).
+- No PACKED status yet (ask the client). EXPIRED / REFUND_PENDING / REFUNDED arrive with P0.2 / P1.4.
+- Status stays a plain string column (no Prisma enum migration); the TypeScript `OrderStatus` union plus `isOrderStatus()` guard it.
+- Tests use Vitest (`npm test`), the runner chosen for plan P3.2.

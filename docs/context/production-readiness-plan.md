@@ -17,18 +17,18 @@ real orders and real money, and to scale on load, **without a rewrite**.
 - **Stay on Next.js** (not plain React + a separate backend). Plain React still needs a server for auth, orders and payments.
   Hand-writing that adds risk instead of removing it. The known CVEs are patched in the version we're on:
   CVE-2025-29927 (middleware bypass) and CVE-2025-55182 "React2Shell" (RCE in React Server Components, fixed in Next 15.5.7+).
-  We're on `next@15.5.29`. Our defence is fast patching (P3.3) and never relying on middleware alone (P1.5). Log as **D-046**.
+  We're on `next@15.5.29`. Our defence is fast patching (P3.3) and never relying on middleware alone (P2.6). Logged as **D-046**.
 - **Modular monolith, not microservices.** One Next.js app, with modules separated by folder (`src/lib/<module>`).
   It scales via Vercel (serverless) + Neon (Postgres) + caching + background jobs. Don't split into services until a
-  specific module proves it needs to. Log as **D-047**.
+  specific module proves it needs to. Logged as **D-047**.
 - **The payment gateway is Razorpay.** The account and KYC are with the client. Build the order/payment foundation (P0) **first**,
-  then integrate Razorpay in **test mode** right after (P1). Switch to live keys only at launch (P5). Log as **D-048** when P1 starts.
+  then integrate Razorpay in **test mode** right after (P1). Switch to live keys only at launch (P5). Logged as **D-048**.
 
 ## Tracker
 
 | ID | Item | Phase | Status |
 |----|------|-------|--------|
-| P0.1 | Order state machine (one place that allows/denies status moves) | Orders & payments foundation | ☐ |
+| P0.1 | Order state machine (one place that allows/denies status moves) | Orders & payments foundation | ☑ 2026-12-10 · v0.7.2 · D-049 |
 | P0.2 | Reserve stock when the order is placed; expire unpaid orders | Orders & payments foundation | ☐ |
 | P0.3 | Single `markOrderPaid()`: the only code path that sets PAID | Orders & payments foundation | ☐ |
 | P0.4 | `PaymentEvent` table (each gateway event processed once) + `Payment`/`Refund` ledger | Orders & payments foundation | ☐ |
@@ -93,6 +93,7 @@ to be written twice. All of P0 can be built and tested with the existing dummy g
 - **Done when:** no file other than `order-state.ts` decides whether a status move is legal. Unit tests cover every allowed
   and every forbidden pair.
 - **Decision:** log as D-0xx ("Order state machine").
+- **Done 2026-12-10 (v0.7.2, D-049):** `src/lib/order-state.ts` + `src/lib/order-transition.ts`; all writers switched (`completePayment`, `cancelOrder`, `updateOrderStatus`/`bulkOrderStatus`, `updateShipping`). EXPIRED/REFUND_PENDING/REFUNDED deliberately **not** added yet: each is added by the item that produces it (P0.2, P1.4). Follow the checklist in architecture.md ("Order state machine") when adding them. PACKED: still to ask the client. Admin keeps one-step undo and cancel-after-delivery (see D-049). Tests: `src/lib/order-state.test.ts` (114 cases) + a manual concurrency check against Postgres.
 
 ### P0.2 Reserve stock when the order is placed; expire unpaid orders
 - **Problem:** stock is only taken **after** payment (`src/actions/orders.ts:98-105`). With a real gateway, a customer can pay

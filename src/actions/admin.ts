@@ -7,8 +7,10 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { saveImages } from "@/lib/uploads";
 import { refreshRating } from "@/lib/catalog";
-import { slugify, ORDER_STATUSES, ORDER_STATUS_LABEL, REVENUE_STATUSES } from "@/lib/utils";
+import { slugify, ORDER_STATUS_LABEL, REVENUE_STATUSES } from "@/lib/utils";
 import { logOrderEvent } from "@/lib/order-events";
+import { canTransition, isOrderStatus, transitionError } from "@/lib/order-state";
+import { transitionOrder } from "@/lib/order-transition";
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -154,17 +156,14 @@ export async function deleteCategory(id: string): Promise<FormState> {
 
 export async function updateOrderStatus(orderId: string, status: string): Promise<FormState> {
   await requireAdmin();
-  if (!ORDER_STATUSES.includes(status)) return { error: "Unknown status" };
+  if (!isOrderStatus(status)) return { error: "Unknown status" };
   const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
   if (!order) return { error: "Order not found" };
   if (order.status === status) return { ok: true };
-  if (order.status === "CANCELLED") return { error: "Cancelled orders can't be reopened. Ask the customer to order again." };
+  if (!canTransition(order.status, status, "admin")) return { error: transitionError(order.status, status) };
 
   const hadStock = REVENUE_STATUSES.includes(order.status);
   const needsStock = REVENUE_STATUSES.includes(status);
-  if (hadStock && !needsStock && status !== "CANCELLED") {
-    return { error: "A paid order can't go back to unpaid. Cancel it instead." };
-  }
   try {
     await db.$transaction(async (tx) => {
       // Unpaid → paid by hand (e.g. bank transfer confirmed): take the stock now.
@@ -183,9 +182,11 @@ export async function updateOrderStatus(orderId: string, status: string): Promis
           await tx.product.update({ where: { id: i.productId }, data: { stock: { increment: i.quantity } } });
         }
       }
-      await tx.order.update({ where: { id: orderId }, data: { status } });
-      await logOrderEvent(tx, orderId, {
-        status,
+      // Guarded: if the order changed since we read it, this throws and the stock change above rolls back.
+      await transitionOrder(tx, {
+        orderId,
+        from: order.status,
+        to: status,
         actor: "admin",
         message:
           status === "CANCELLED" && hadStock
@@ -216,19 +217,23 @@ export async function updateShipping(orderId: string, _: FormState, form: FormDa
   const { courier, trackingNumber, markShipped } = parsed.data;
   const order = await db.order.findUnique({ where: { id: orderId } });
   if (!order) return { error: "Order not found" };
-  const ship = markShipped === "on" && order.status === "PAID";
+  const ship = markShipped === "on" && canTransition(order.status, "SHIPPED", "admin");
   if (ship && !trackingNumber) return { error: "Add the tracking number before marking it shipped." };
   const changed = (courier || null) !== order.courier || (trackingNumber || null) !== order.trackingNumber;
-  await db.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: orderId },
-      data: { courier: blank(courier), trackingNumber: blank(trackingNumber), ...(ship ? { status: "SHIPPED" } : {}) },
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: orderId },
+        data: { courier: blank(courier), trackingNumber: blank(trackingNumber) },
+      });
+      if (changed && trackingNumber) {
+        await logOrderEvent(tx, orderId, { actor: "admin", message: `Tracking: ${[courier, trackingNumber].filter(Boolean).join(" · ")}` });
+      }
+      if (ship) await transitionOrder(tx, { orderId, from: order.status, to: "SHIPPED", actor: "admin" });
     });
-    if (changed && trackingNumber) {
-      await logOrderEvent(tx, orderId, { actor: "admin", message: `Tracking: ${[courier, trackingNumber].filter(Boolean).join(" · ")}` });
-    }
-    if (ship) await logOrderEvent(tx, orderId, { actor: "admin", status: "SHIPPED" });
-  });
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
   revalidateOrder(orderId);
   return { ok: true };
 }
