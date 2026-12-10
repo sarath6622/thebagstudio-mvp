@@ -4,14 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  LayoutDashboard, Receipt, BarChart3, Package, Users, FolderTree, MessageSquareText,
+  LayoutDashboard, Receipt, BarChart3, Package, Users, FolderTree, MessageSquareText, ShieldAlert,
   Store, LogOut, Menu, X, Plus,
 } from "lucide-react";
 import { logout } from "@/actions/auth";
 import { cn } from "@/lib/utils";
 
-type Badges = { orders: number; products: number; unpaid: number };
-type NavLink = { href: string; label: string; icon: typeof LayoutDashboard; exact?: boolean; badge?: "orders" | "products" };
+type Badges = { orders: number; products: number; unpaid: number; payments: number };
+type NavLink = { href: string; label: string; icon: typeof LayoutDashboard; exact?: boolean; badge?: "orders" | "products" | "payments" };
 
 const SECTIONS: { title: string; links: NavLink[] }[] = [
   {
@@ -26,6 +26,7 @@ const SECTIONS: { title: string; links: NavLink[] }[] = [
     links: [
       { href: "/admin/orders", label: "Orders", icon: Receipt, badge: "orders" },
       { href: "/admin/customers", label: "Customers", icon: Users },
+      { href: "/admin/payments", label: "Payment issues", icon: ShieldAlert, badge: "payments" },
     ],
   },
   {
@@ -109,7 +110,7 @@ export function AdminSidebar({ user, badges }: { user: { name: string | null; ph
                               "min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold grid place-items-center",
                               badge === "orders" ? "bg-accent text-navy" : "bg-red-500 text-white",
                             )}
-                            title={badge === "orders" ? `${n} to pack & ship` : `${n} out of stock`}
+                            title={badge === "orders" ? `${n} to pack & ship` : badge === "payments" ? `${n} payment issues to check` : `${n} out of stock`}
                           >
                             {n}
                           </span>

@@ -15,6 +15,7 @@ import { OutOfStockError, holdStock, releaseStock } from "@/lib/stock";
 import { markOrderPaid } from "@/lib/mark-paid";
 import { RefundError, requestRefund, syncLedgerForStatus } from "@/lib/ledger";
 import { MANUAL_PROVIDERS, recordManualRefund, retryRefund, sendPendingRefunds, sendRefund } from "@/lib/refunds";
+import { reconcilePayments } from "@/lib/reconcile";
 
 /** `warning`: it worked, but something needs the admin's attention (shown, without undoing the change). */
 export type FormState = { error?: string; ok?: boolean; warning?: string };
@@ -398,5 +399,26 @@ export async function markRefundPaidBack(refundId: string, note: string): Promis
     throw e;
   }
   revalidateOrder(r.payment.orderId);
+  return { ok: true };
+}
+
+// ── Payment check (D-058) ────────────────────────────────────────────────────
+
+/** Run the payment check now (the same as the daily job). */
+export async function runPaymentCheck(): Promise<FormState & { summary?: string }> {
+  await requireAdmin();
+  const run = await reconcilePayments({ trigger: "admin" });
+  revalidatePath("/admin", "layout");
+  if (run.error) return { error: `The check stopped: ${run.error}` };
+  return { ok: true, summary: `Checked ${run.checked} payments · ${run.fixed} fixed · ${run.issues} new issues.` };
+}
+
+/** The shop has looked into an issue: close it, with what they did. */
+export async function resolvePaymentIssue(id: string, note: string): Promise<FormState> {
+  const admin = await requireAdmin();
+  const text = note.trim().slice(0, 300);
+  if (text.length < 3) return { error: "Add a note saying what you did." };
+  await db.paymentIssue.updateMany({ where: { id, status: "open" }, data: { status: "resolved", resolvedNote: text, resolvedBy: admin.id, resolvedAt: new Date() } });
+  revalidatePath("/admin", "layout");
   return { ok: true };
 }

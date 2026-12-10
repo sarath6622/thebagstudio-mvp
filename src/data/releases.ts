@@ -16,6 +16,18 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.8.3",
+    date: "2026-12-10",
+    title: "Daily payment check",
+    summary: "Every morning the store compares Razorpay's payments with its own orders. A payment the store missed is recorded automatically; anything that doesn't add up is listed for you to look at.",
+    added: [
+      "A daily check of the last two days of Razorpay payments. If a customer paid but the store never heard (for example, a lost connection), the order is confirmed automatically",
+      "A new \"Payment issues\" page in the admin: payments for unknown orders, payments that weren't captured, and amounts that don't match, each with a \"Mark resolved\" note. A red count shows in the menu and on the dashboard",
+      "A \"Check now\" button to run the check any time, and a list of recent checks",
+      "Refunds that stayed \"processing\" are checked with Razorpay and updated",
+    ],
+  },
+  {
     version: "0.8.2",
     date: "2026-12-10",
     title: "Refunds",

@@ -259,3 +259,37 @@ model PaymentEvent {
 
   @@unique([provider, eventId])
 }
+
+/// Something the daily payment check (D-058) found: fixed automatically (resolved, for the record) or for the shop to look at (open).
+model PaymentIssue {
+  id           String    @id @default(cuid())
+  kind         String // missed_payment | fix_failed | unknown_order | not_captured | amount_mismatch | refunded_unrecorded
+  provider     String
+  providerRef  String // gateway payment id the issue is about (one issue per kind per payment)
+  orderId      String?
+  amount       Int? // paise
+  message      String
+  status       String    @default("open") // open | resolved
+  resolvedNote String?
+  resolvedBy   String? // "system" or the admin's user id
+  resolvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@unique([kind, providerRef])
+  @@index([status, createdAt])
+}
+
+/// One run of the payment check (D-058).
+model ReconciliationRun {
+  id         String    @id @default(cuid())
+  provider   String
+  trigger    String // cron | admin
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  checked    Int       @default(0) // gateway payments looked at
+  fixed      Int       @default(0) // missed payments recorded + refunds settled
+  issues     Int       @default(0) // new open issues
+  error      String?
+
+  @@index([startedAt])
+}

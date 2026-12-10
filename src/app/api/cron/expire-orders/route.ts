@@ -1,6 +1,6 @@
-import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { expireStaleOrders } from "@/lib/order-expiry";
+import { isCronRequest } from "@/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +9,7 @@ export const dynamic = "force-dynamic";
  * Vercel sends `Authorization: Bearer $CRON_SECRET`. Without CRON_SECRET set, every call is refused.
  */
 export async function GET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  const got = req.headers.get("authorization") ?? "";
-  const want = `Bearer ${secret}`;
-  if (!secret || got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want))) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  if (!isCronRequest(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   let expired = 0;
   for (let batch = 0; batch < 10; batch++) {
     const r = await expireStaleOrders();

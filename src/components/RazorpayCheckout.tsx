@@ -56,6 +56,7 @@ export function RazorpayCheckout(props: {
   providerOrderId: string;
   amountPaise: number;
   testMode: boolean;
+  site: string;
   prefill: { name: string; contact: string };
 }) {
   const { orderId, orderNumber, amount } = props;
@@ -88,7 +89,7 @@ export function RazorpayCheckout(props: {
       name: "The Bag Studio",
       description: `Order ${orderNumber}`,
       prefill: props.prefill,
-      notes: { orderNumber },
+      notes: { orderNumber, site: props.site },
       theme: { color: "#222224" },
       modal: { confirm_close: true, ondismiss: () => setOpen(false) },
       handler: (r: RzpSuccess) =>

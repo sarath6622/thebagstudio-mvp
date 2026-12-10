@@ -39,7 +39,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P1.2 | Server-side signature verification on return from checkout | Razorpay | ☑ 2026-12-10 · v0.8.0 · D-055 |
 | P1.3 | `/api/webhooks/razorpay`: signed, idempotent webhook | Razorpay | ☑ 2026-12-10 · v0.8.1 · D-056 (verified on QA) |
 | P1.4 | Refunds from the admin order page (+ auto-refund on oversell) | Razorpay | ☑ 2026-12-10 · v0.8.2 · D-057 |
-| P1.5 | Daily reconciliation job (our orders vs Razorpay payments) | Razorpay | ☐ |
+| P1.5 | Daily reconciliation job (our orders vs Razorpay payments) | Razorpay | ☑ 2026-12-10 · v0.8.3 · D-058 |
 | P2.1 | Revocable, database-backed sessions | Auth & security | ☐ |
 | P2.2 | Admin: separate login with TOTP 2FA, short sessions, demotion works | Auth & security | ☐ |
 | P2.3 | Admin audit log | Auth & security | ☐ |
@@ -217,6 +217,7 @@ The key secret never reaches the browser; only the key id does.
 - A cron job compares Razorpay payments from the last 48h against our `Payment` rows. It flags: paid at Razorpay but not PAID with
   us (missed webhook → fix it automatically via `markOrderPaid`), and amount mismatches. Results go to an admin "Payment issues"
   list and an alert.
+- **Done 2026-12-10 (v0.8.3, D-058):** `src/lib/reconcile.ts` (`decide()` pure + unit-tested; `reconcilePayments()`), `gateway.listPayments`, `/api/cron/reconcile` (daily 02:30 UTC, `CRON_SECRET` via `src/lib/cron-auth.ts`), models `PaymentIssue` + `ReconciliationRun` (migration `20261210230000_payment_reconciliation`), admin `/admin/payments` (Check now, Mark resolved, recent checks), sidebar badge, dashboard banner. Also settles refunds still pending 30 min after sending (`settleRefund`, shared with the webhook). Payments are tagged with `SITE_ID` (Razorpay notes) so deployments sharing a test account skip each other's payments. Verified locally against Razorpay test: a payment with the browser confirmation blocked (no webhook locally) was recorded by Check now; QA's untagged payments flagged as unknown orders; re-run → no duplicates; Mark resolved; a refund with a backdated `sentAt` settled from Razorpay; cron 401 without the secret. **Phase P1 complete (2026-12-10, v0.8.0–v0.8.3).**
 
 ---
 

@@ -27,7 +27,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const fromYmd = istYmd(start);
   const ordersLink = (extra: string) => `/admin/orders?from=${fromYmd}&to=${todayYmd}${extra}`;
 
-  const [orders, prev, newCustomers, prevCustomers, toShip, unpaid, outOfStock, lowStock, recent, refundsToCheck] = await Promise.all([
+  const [orders, prev, newCustomers, prevCustomers, toShip, unpaid, outOfStock, lowStock, recent, refundsToCheck, paymentIssues] = await Promise.all([
     db.order.findMany({
       where: { createdAt: { gte: start, lt: end } },
       select: { total: true, status: true, paymentMethod: true, createdAt: true, items: { select: { productId: true, name: true, price: true, quantity: true, product: { select: { category: { select: { name: true } } } } } } },
@@ -47,6 +47,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
       take: 20,
       select: { id: true, amount: true, status: true, payment: { select: { order: { select: { id: true, number: true } } } } },
     }),
+    db.paymentIssue.count({ where: { status: "open" } }),
   ]);
 
   const paid = orders.filter((o) => REVENUE_STATUSES.includes(o.status));
@@ -113,6 +114,16 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
           </>
         }
       />
+
+      {paymentIssues > 0 && (
+        <Link href="/admin/payments" role="alert" className="mb-4 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm hover:border-red-400">
+          <AlertTriangle className="size-4 text-red-800 shrink-0" />
+          <span className="text-red-800">
+            <span className="font-semibold">{paymentIssues} {paymentIssues === 1 ? "payment issue" : "payment issues"} to check.</span> The daily check found payments at Razorpay that don&apos;t match the store&apos;s records.
+          </span>
+          <ArrowRight className="size-4 text-red-800 ml-auto shrink-0" />
+        </Link>
+      )}
 
       {refundsToCheck.length > 0 && (
         <div role="alert" className="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm">

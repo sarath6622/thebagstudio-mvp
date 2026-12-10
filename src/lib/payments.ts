@@ -21,12 +21,18 @@ export { safeEqual };
  */
 
 export type PaymentMethod = "UPI" | "CARD" | "NETBANKING" | "COD";
+
+/**
+ * Which deployment took a payment (D-058). Sent with every Razorpay checkout so the daily payment check can
+ * skip payments made by another site sharing the same Razorpay account (QA and local dev share test keys).
+ */
+export const SITE_ID = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "local";
 export type OnlineMethod = Exclude<PaymentMethod, "COD">;
 
 /** What the browser needs to open checkout. Only Razorpay's key id is sent, never its secret. */
 export type CheckoutParams =
   | { provider: "dummy"; providerOrderId: string; amount: number }
-  | { provider: "razorpay"; keyId: string; providerOrderId: string; amount: number; testMode: boolean };
+  | { provider: "razorpay"; keyId: string; providerOrderId: string; amount: number; testMode: boolean; site: string };
 
 /** What the browser checkout hands back after a successful payment (Razorpay's handler response). */
 export type ReturnPayload = { providerOrderId: string; providerPaymentId: string; signature: string };
@@ -40,6 +46,10 @@ export type NormalizedPayment = {
   /** Only "captured" means the money is ours. */
   status: "created" | "authorized" | "captured" | "refunded" | "failed";
   error?: string;
+  /** When the payment was made at the gateway (when known). */
+  createdAt?: Date;
+  /** SITE_ID of the deployment whose checkout took it (Razorpay notes), when known. */
+  site?: string;
 };
 
 export type NormalizedRefund = {
@@ -68,6 +78,8 @@ export interface PaymentGateway {
   refund(providerPaymentId: string, amount: number, opts: { reason: string; ref: string }): Promise<NormalizedRefund>;
   /** Refunds the gateway has for a payment (used before sending, so a retry never refunds twice). */
   listRefunds(providerPaymentId: string): Promise<NormalizedRefund[]>;
+  /** Every payment made at the gateway between two times (the daily payment check, D-058). */
+  listPayments(range: { from: Date; to: Date }): Promise<NormalizedPayment[]>;
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -174,6 +186,11 @@ export class DummyGateway implements PaymentGateway {
   }
 
   async listRefunds(): Promise<NormalizedRefund[]> {
+    return [];
+  }
+
+  /** Stateless: it keeps no record of payments, so there is nothing to check against. */
+  async listPayments(): Promise<NormalizedPayment[]> {
     return [];
   }
 }

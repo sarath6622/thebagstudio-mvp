@@ -1,6 +1,6 @@
 import "server-only";
 import Razorpay from "razorpay";
-import type { CheckoutParams, NormalizedPayment, NormalizedRefund, PaymentGateway, ReturnPayload } from "./payments";
+import { SITE_ID, type CheckoutParams, type NormalizedPayment, type NormalizedRefund, type PaymentGateway, type ReturnPayload } from "./payments";
 import { hmac, safeEqual } from "./signing";
 
 /**
@@ -20,6 +20,8 @@ type RzpPayment = {
   method: string;
   status: NormalizedPayment["status"];
   error_description?: string | null;
+  created_at?: number; // unix seconds
+  notes?: Record<string, unknown> | unknown[];
 };
 
 type RzpRefund = { id: string; payment_id: string; amount: number | string; status: NormalizedRefund["status"]; notes?: Record<string, unknown> | unknown[] };
@@ -57,6 +59,8 @@ export function normalizeRazorpayPayment(p: RzpPayment): NormalizedPayment {
     method: METHOD[p.method] ?? p.method?.toUpperCase() ?? "ONLINE",
     status: p.status,
     ...(p.status === "failed" ? { error: p.error_description ?? "Payment failed" } : {}),
+    ...(p.created_at ? { createdAt: new Date(p.created_at * 1000) } : {}),
+    ...(p.notes && !Array.isArray(p.notes) && typeof p.notes.site === "string" ? { site: p.notes.site } : {}),
   };
 }
 
@@ -82,7 +86,7 @@ export class RazorpayGateway implements PaymentGateway {
 
   async createOrder(o: { orderId: string; number: string; amount: number }) {
     try {
-      const res = await this.api.orders.create({ amount: o.amount, currency: "INR", receipt: o.number, notes: { orderId: o.orderId } });
+      const res = await this.api.orders.create({ amount: o.amount, currency: "INR", receipt: o.number, notes: { orderId: o.orderId, site: SITE_ID } });
       return { providerOrderId: res.id };
     } catch (e) {
       throw new Error(`Could not create the Razorpay order for ${o.number}. ${describe(e)}`);
@@ -94,7 +98,7 @@ export class RazorpayGateway implements PaymentGateway {
   }
 
   checkout(o: { providerOrderId: string; amount: number }): CheckoutParams {
-    return { provider: "razorpay", keyId: this.keyId, providerOrderId: o.providerOrderId, amount: o.amount, testMode: this.testMode };
+    return { provider: "razorpay", keyId: this.keyId, providerOrderId: o.providerOrderId, amount: o.amount, testMode: this.testMode, site: SITE_ID };
   }
 
   /** Signature = HMAC_SHA256(order_id + "|" + payment_id, key secret). Then the amount and status come from Razorpay itself. */
@@ -151,6 +155,24 @@ export class RazorpayGateway implements PaymentGateway {
     } catch (e) {
       throw new Error(`Razorpay refused the refund: ${describe(e)}`);
     }
+  }
+
+  /** Pages through Razorpay's payment list (100 at a time, at most 5,000). */
+  async listPayments(range: { from: Date; to: Date }) {
+    const out: NormalizedPayment[] = [];
+    const from = Math.floor(range.from.getTime() / 1000);
+    const to = Math.floor(range.to.getTime() / 1000);
+    try {
+      for (let skip = 0; skip < 5000; skip += 100) {
+        const res = await this.api.payments.all({ from, to, count: 100, skip });
+        const items = res.items as unknown as RzpPayment[];
+        out.push(...items.map(normalizeRazorpayPayment));
+        if (items.length < 100) break;
+      }
+    } catch (e) {
+      throw new Error(`Couldn't list Razorpay payments: ${describe(e)}`);
+    }
+    return out;
   }
 
   async listRefunds(providerPaymentId: string) {

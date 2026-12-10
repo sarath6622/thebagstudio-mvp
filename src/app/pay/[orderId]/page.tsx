@@ -27,6 +27,7 @@ export default async function PayPage({ params }: { params: Promise<{ orderId: s
       providerOrderId={checkout.providerOrderId}
       amountPaise={checkout.amount}
       testMode={checkout.testMode}
+      site={checkout.site}
       prefill={{ name: order.shipName, contact: user.phone }}
     />
   );

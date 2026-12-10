@@ -19,7 +19,7 @@ beforeAll(async () => {
 describe("Razorpay gateway (D-055)", () => {
   it("checkout params carry the key id only, never the secret", () => {
     const params = new RazorpayGateway().checkout({ providerOrderId: "order_ABC123", amount: 159900 });
-    expect(params).toEqual({ provider: "razorpay", keyId: "rzp_test_unit", providerOrderId: "order_ABC123", amount: 159900, testMode: true });
+    expect(params).toEqual({ provider: "razorpay", keyId: "rzp_test_unit", providerOrderId: "order_ABC123", amount: 159900, testMode: true, site: "local" });
     expect(JSON.stringify(params)).not.toContain(SECRET);
   });
 
