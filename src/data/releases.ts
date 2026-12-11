@@ -16,6 +16,22 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.15.0",
+    date: "2026-12-11",
+    title: "Safer photo uploads",
+    summary: "Every photo uploaded to the shop, by the team or by customers in reviews, is now checked and cleaned before it is saved.",
+    changed: [
+      "Location and camera details hidden inside photos (where a picture was taken, the phone model) are removed from every upload, so customers' review photos never reveal where they live",
+      "Photos are checked to be real JPG, PNG or WebP pictures, whatever the file is called, and saved in a fresh, compact format. Very large photos are made smaller automatically",
+      "A customer can add photos to up to 5 reviews a day",
+    ],
+    removed: ["GIF images can no longer be uploaded (use JPG, PNG or WebP)"],
+    fixed: [
+      "Opening the admin on the live site could end in \"Application error\" right after entering the authenticator code. It now opens the dashboard straight away",
+      "A harmless browser warning about the security policy no longer appears on every page",
+    ],
+  },
+  {
     version: "0.14.0",
     date: "2026-12-11",
     title: "Browser security protections",

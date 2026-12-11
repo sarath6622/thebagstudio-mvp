@@ -20,7 +20,7 @@ const logFailure = (where: string, error: string) => audit({ action: "auth.code_
  * the admin's browser then asks for it (StepUpDialog → confirmStepUp) and runs the action again.
  */
 
-export type CodeState = { error?: string; backupCodes?: string[]; backupLeft?: number };
+export type CodeState = { error?: string; backupCodes?: string[]; backupLeft?: number; done?: string };
 export type StepUpResult = { ok?: boolean; error?: string; needsCode?: boolean; message?: string };
 
 const codeSchema = z.string().trim().min(6).max(20);
@@ -62,7 +62,9 @@ export async function verifyAdminCode(_: CodeState, form: FormData): Promise<Cod
   await markSecondFactor();
   await audit({ action: "auth.admin_signin", entity: "auth", entityId: user.id, summary: res.usedBackup ? `Signed in to the admin with a backup code (${res.backupLeft} left)` : "Signed in to the admin" });
   if (res.usedBackup) return { backupLeft: res.backupLeft }; // the page says how many are left, then continues
-  redirect(safeNext(form.get("next")));
+  // Not redirect(): that navigates inside the browser, which can reuse a cached "go to /login/2fa" answer for
+  // /admin and loop. The page does a full load of `done` instead (TwoStep.tsx goToAdmin).
+  return { done: safeNext(form.get("next")) };
 }
 
 /** Re-enter the code before a risky action. */

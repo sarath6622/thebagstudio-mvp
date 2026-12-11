@@ -21,8 +21,9 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  const csp = buildCsp(newNonce(), { dev: process.env.NODE_ENV === "development" });
-  const header = cspHeaderName(process.env.CSP_ENFORCE === "true");
+  const enforce = process.env.CSP_ENFORCE === "true";
+  const csp = buildCsp(newNonce(), { dev: process.env.NODE_ENV === "development", enforce });
+  const header = cspHeaderName(enforce);
   const h = new Headers(req.headers);
   h.set(header, csp);
   // Lets requireAdmin send the admin back here after the authenticator code (D-060).

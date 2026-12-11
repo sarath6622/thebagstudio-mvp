@@ -161,7 +161,7 @@ export function ProductForm({ product, categories, suggestions, stats }: {
                   </label>
                 )}
               </div>
-              <p className="text-xs text-muted">Click a photo to see it larger. JPG, PNG or WebP, up to 5 MB each. The first photo is the cover. New photos upload when you save.</p>
+              <p className="text-xs text-muted">Click a photo to see it larger. JPG, PNG or WebP; big photos are shrunk automatically and location data is removed. The first photo is the cover. New photos upload when you save.</p>
               {viewing !== null && photos.length > 0 && (
                 <ImageViewer photos={photos} index={Math.min(viewing, photos.length - 1)} onIndex={setViewing} onClose={() => setViewing(null)} />
               )}

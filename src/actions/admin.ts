@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { hasRecentStepUp, requireAdmin } from "@/lib/auth";
-import { saveImages } from "@/lib/uploads";
+import { saveImages, uploadErrorMessage } from "@/lib/uploads";
 import { refreshRating } from "@/lib/catalog";
 import { slugify, ORDER_STATUS_LABEL, REVENUE_STATUSES } from "@/lib/utils";
 import { logOrderEvent } from "@/lib/order-events";
@@ -77,7 +77,7 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
   try {
     newImages = await saveImages(form.getAll("images") as File[], 8);
   } catch (e) {
-    return { error: (e as Error).message };
+    return { error: uploadErrorMessage(e) };
   }
   const removeIds = form.getAll("removeImage") as string[];
 
@@ -170,7 +170,7 @@ export async function saveCategory(_: FormState, form: FormData): Promise<FormSt
   try {
     image = (await saveImages(form.getAll("image") as File[], 1))[0];
   } catch (e) {
-    return { error: (e as Error).message };
+    return { error: uploadErrorMessage(e) };
   }
   const data = {
     name: c.name,

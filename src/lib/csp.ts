@@ -16,8 +16,8 @@ const RAZORPAY = ["https://checkout.razorpay.com", "https://api.razorpay.com"];
 const TURNSTILE = "https://challenges.cloudflare.com";
 const BLOB_IMAGES = "https://*.public.blob.vercel-storage.com";
 
-export function buildCsp(nonce: string, opts: { dev?: boolean } = {}): string {
-  const { dev = false } = opts;
+export function buildCsp(nonce: string, opts: { dev?: boolean; enforce?: boolean } = {}): string {
+  const { dev = false, enforce = true } = opts;
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     // Hosts after 'strict-dynamic' are ignored by current browsers; they're the fallback for old ones.
@@ -35,7 +35,8 @@ export function buildCsp(nonce: string, opts: { dev?: boolean } = {}): string {
     "report-uri": [CSP_REPORT_PATH],
   };
   const parts = Object.entries(directives).map(([k, v]) => `${k} ${v.join(" ")}`);
-  if (!dev) parts.push("upgrade-insecure-requests");
+  // Browsers ignore (and warn about) this directive in a report-only policy.
+  if (!dev && enforce) parts.push("upgrade-insecure-requests");
   return parts.join("; ");
 }
 

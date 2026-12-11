@@ -29,6 +29,10 @@ describe("buildCsp", () => {
     expect(csp).toContain("upgrade-insecure-requests");
   });
 
+  it("report-only leaves out upgrade-insecure-requests (browsers ignore it there)", () => {
+    expect(buildCsp("n", { enforce: false })).not.toContain("upgrade-insecure-requests");
+  });
+
   it("dev allows eval and the reload socket, and stays on http", () => {
     const dev = buildCsp("n", { dev: true });
     expect(directive(dev, "script-src")).toContain("'unsafe-eval'");

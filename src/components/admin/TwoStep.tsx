@@ -1,7 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import Link from "next/link";
+import { useActionState, useEffect, useState } from "react";
 import { Check, Copy, Download, KeyRound } from "lucide-react";
 import { finishEnrolment, verifyAdminCode, type CodeState } from "@/actions/admin-auth";
 
@@ -25,6 +24,14 @@ export function CodeInput({ allowBackup, autoFocus = true, value, onChange }: { 
     />
   );
 }
+
+/**
+ * Leaving the sign-in page always loads the admin fresh (a full page load, not a client-side navigation).
+ * In production Next.js prefetches links and briefly keeps their answers in the browser; the answer for
+ * /admin from before the code was entered ("go to /login/2fa") would otherwise be reused, and the page
+ * would bounce between the two forever ("Application error" on QA, v0.15.0).
+ */
+const goToAdmin = (next: string) => window.location.replace(next);
 
 /** Shown once: the backup codes, with copy / download, then on to the admin. */
 export function BackupCodes({ codes, next }: { codes: string[]; next: string }) {
@@ -64,7 +71,7 @@ export function BackupCodes({ codes, next }: { codes: string[]; next: string }) 
         I&apos;ve saved these somewhere safe (not only on this phone).
       </label>
       {saved ? (
-        <Link href={next} className="btn-accent w-full h-12">Continue to admin</Link>
+        <a href={next} className="btn-accent w-full h-12">Continue to admin</a>
       ) : (
         <button className="btn-accent w-full h-12" disabled>Continue to admin</button>
       )}
@@ -107,6 +114,9 @@ export function EnrolForm({ qrSvg, secret, next }: { qrSvg: string; secret: stri
 
 export function VerifyForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState<CodeState, FormData>(verifyAdminCode, {});
+  useEffect(() => {
+    if (state.done) goToAdmin(state.done);
+  }, [state.done]);
   if (state.backupLeft != null) {
     return (
       <div className="space-y-5">
@@ -116,7 +126,7 @@ export function VerifyForm({ next }: { next: string }) {
             ? "That was your last backup code. Make new ones from Admins & security."
             : `You have ${state.backupLeft} backup ${state.backupLeft === 1 ? "code" : "codes"} left. If your phone is lost, ask the owner to reset your authenticator.`}
         </p>
-        <Link href={next} className="btn-accent w-full h-12">Continue to admin</Link>
+        <a href={next} className="btn-accent w-full h-12">Continue to admin</a>
       </div>
     );
   }
@@ -130,7 +140,7 @@ export function VerifyForm({ next }: { next: string }) {
       </div>
       <CodeInput allowBackup />
       {state.error && <p className="text-sm text-red-700" role="alert">{state.error}</p>}
-      <button className="btn-accent w-full h-12" disabled={pending}>{pending ? "Checking…" : "Continue"}</button>
+      <button className="btn-accent w-full h-12" disabled={pending || !!state.done}>{pending ? "Checking…" : state.done ? "Opening the admin…" : "Continue"}</button>
       <p className="text-xs text-muted text-center">Lost your phone? Type one of your backup codes instead.</p>
     </form>
   );
