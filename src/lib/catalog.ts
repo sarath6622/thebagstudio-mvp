@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { REVENUE_STATUSES } from "./utils";
+import { matchProducts } from "./search";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -37,6 +38,7 @@ export function parseFilters(sp: SearchParams) {
     capacities: list(sp.capacity),
     brands: list(sp.brand),
     inStock: one(sp.inStock) === "1",
+    exact: one(sp.exact) === "1", // "Search instead for …": no spelling fixes
     sort: (sort in SORTS ? sort : "relevance") as SortKey,
     page: Math.max(1, num(sp.page) ?? 1),
   };
@@ -50,30 +52,28 @@ async function categoryIds(slug: string) {
   return [cat.id, ...cat.children.map((c) => c.id)];
 }
 
-/** Base scope = search + category; facets are computed from this so options don't vanish as you filter. */
-function baseWhere(f: Filters, catIds?: string[]): Prisma.ProductWhereInput {
+/**
+ * Base scope = search + category; facets are computed from this so options don't vanish as you filter.
+ * The search itself runs first (lib/search.ts, D-069) and arrives here as the ids it matched.
+ */
+function baseWhere(catIds?: string[], matchedIds?: string[]): Prisma.ProductWhereInput {
   const where: Prisma.ProductWhereInput = { active: true };
   if (catIds) where.categoryId = { in: catIds };
-  if (f.q) {
-    const terms = f.q.split(/\s+/).slice(0, 5);
-    where.AND = terms.map((t) => ({
-      OR: [
-        { name: { contains: t, mode: "insensitive" } },
-        { description: { contains: t, mode: "insensitive" } },
-        { brand: { contains: t, mode: "insensitive" } },
-        { color: { contains: t, mode: "insensitive" } },
-        { material: { contains: t, mode: "insensitive" } },
-        { category: { name: { contains: t, mode: "insensitive" } } },
-      ],
-    }));
-  }
+  if (matchedIds) where.id = { in: matchedIds };
   return where;
 }
 
+/** What the results page says about the search: the spelling fix it made, or that only some words matched. */
+export type SearchInfo = { corrected: string | null; relaxed: boolean };
+
 export async function searchProducts(sp: SearchParams) {
   const f = parseFilters(sp);
-  const catIds = await categoryIds(f.category);
-  const base = baseWhere(f, catIds);
+  const [catIds, match] = await Promise.all([categoryIds(f.category), f.q ? matchProducts(f.q, { correct: !f.exact }) : null]);
+  const scores = match?.scores;
+  const search: SearchInfo | null = match
+    ? { corrected: match.understood.corrected ? match.understood.words.join(" ") : null, relaxed: match.relaxed }
+    : null;
+  const base = baseWhere(catIds, scores && [...scores.keys()]);
 
   const where: Prisma.ProductWhereInput = { ...base };
   const price: Prisma.IntFilter = {};
@@ -98,19 +98,28 @@ export async function searchProducts(sp: SearchParams) {
             ? [{ createdAt: "desc" }]
             : [{ featured: "desc" }, { ratingCount: "desc" }, { createdAt: "desc" }];
 
-  const [total, products, facets] = await Promise.all([
-    db.product.count({ where }),
-    db.product.findMany({
-      where,
-      orderBy,
-      skip: (f.page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      include: { images: { orderBy: { sortOrder: "asc" }, take: 1 }, category: true },
-    }),
-    getFacets(base),
-  ]);
+  const include = { images: { orderBy: { sortOrder: "asc" }, take: 1 }, category: true } satisfies Prisma.ProductInclude;
 
-  return { filters: f, total, products, facets, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+  // A search sorted by relevance is ordered by its scores; everything else by the columns above.
+  const page = async () => {
+    if (!scores || f.sort !== "relevance") {
+      const [total, products] = await Promise.all([
+        db.product.count({ where }),
+        db.product.findMany({ where, orderBy, skip: (f.page - 1) * PAGE_SIZE, take: PAGE_SIZE, include }),
+      ]);
+      return { total, products };
+    }
+    const ids = (await db.product.findMany({ where, select: { id: true } }))
+      .map((r) => r.id)
+      .sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0) || a.localeCompare(b));
+    const pageIds = ids.slice((f.page - 1) * PAGE_SIZE, f.page * PAGE_SIZE);
+    const rows = pageIds.length ? await db.product.findMany({ where: { id: { in: pageIds } }, include }) : [];
+    return { total: ids.length, products: pageIds.map((id) => rows.find((r) => r.id === id)!).filter(Boolean) };
+  };
+
+  const [{ total, products }, facets] = await Promise.all([page(), getFacets(base)]);
+
+  return { filters: f, search, total, products, facets, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
 
 async function getFacets(base: Prisma.ProductWhereInput) {

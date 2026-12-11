@@ -16,6 +16,23 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.16.0",
+    date: "2026-12-12",
+    title: "Smarter search with suggestions",
+    summary: "Search now suggests products, categories and searches while you type, forgives spelling mistakes and shows the best matches first.",
+    added: [
+      "Suggestions while typing in the search box: matching searches, categories and products with their photo and price. Tap a suggestion to go straight there, or tap ↖ to put it in the box and keep typing. Works with the keyboard too (arrow keys, Enter, Escape)",
+      "Spelling mistakes are fixed: \"lether tote\" shows leather totes and says \"Showing results for leather tote\", with a link to search exactly what was typed instead",
+      "Search understands other words for the same thing (\"rucksack\" or \"bagpack\" finds backpacks, \"flask\" finds bottles, \"jhola\" finds totes) and sizes written different ways (\"1 litre\", \"1000 ml\" and \"1L\" are the same)",
+      "When nothing has every word of a search, products matching some of the words are shown, with a note saying so",
+    ],
+    changed: [
+      "Search results are ordered by how well they match (\"Best match\"): products named after the search come first, then matches in the category, colour or material, then in the description. Out-of-stock products move to the end instead of mixing in",
+      "\"bottles\" and \"bottle\" now find the same products, and searching a size such as \"750ml\" works",
+      "A search with no results suggests checking the spelling and offers links to browse Bags and Bottles",
+    ],
+  },
+  {
     version: "0.15.0",
     date: "2026-12-11",
     title: "Safer photo uploads",

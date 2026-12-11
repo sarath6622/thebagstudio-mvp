@@ -14,6 +14,7 @@ export const SORT_OPTIONS = [
 
 export function SortSelect({ className = "" }: { className?: string }) {
   const { sp, update } = useFilters();
+  const searching = !!sp.get("q"); // a search is ordered by how well products match it (D-069)
   return (
     <Select
       className={className}
@@ -24,7 +25,7 @@ export function SortSelect({ className = "" }: { className?: string }) {
       align="end"
       value={sp.get("sort") ?? "relevance"}
       onChange={(v) => update({ sort: v === "relevance" ? null : v })}
-      options={SORT_OPTIONS.map(([value, label]) => ({ value, label }))}
+      options={SORT_OPTIONS.map(([value, label]) => ({ value, label: value === "relevance" && searching ? "Best match" : label }))}
     />
   );
 }
