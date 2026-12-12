@@ -102,3 +102,4 @@
 ## Afterwards
 - Step 4 skipped at the user's request (search is instant at this size; options stay in the plan above).
 - `db:seed` fixed (see Asked, step 1). Checked: reads `.env`; shell variables win; no `.env` → no error; full seed run against a throwaway database.
+- Docker setup built ("go ahead with the docker setup"; D-082, guide `docs/context/docker.md`): `Dockerfile` (tools + runner), `compose.yaml` (db, migrate, app), `.env.docker.example` (+ local `.env.docker` with a random AUTH_SECRET, gitignored), `.dockerignore`, standalone output behind `DOCKER_BUILD=1`, `.gitignore` exception for the example. Verified with Docker 29 / Compose v5: images build (app 572 MB), migrations apply, seed, `/api/health` healthy, sign-in on http://localhost works, recently viewed works, uploads volume writable by `node`, data survives `down`/`up`. Containers left stopped (port 3000 free for `npm run dev`).

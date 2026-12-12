@@ -24,6 +24,7 @@ Detailed context lives in `docs/context/` — read the relevant parts before cha
 - `docs/context/sessions/` — one log per working session (what was asked, what changed, open items). Read the latest 1–2.
 - `docs/context/msg91-dlt-setup.md` — how to switch from demo OTP to real SMS
 - `docs/context/monitoring-setup.md` — turning on Sentry and phone alerts (QA and production)
+- `docs/context/docker.md` — running the shop in Docker (files, commands, gotchas)
 - `docs/context/production-readiness-plan.md` — the ordered plan (with tracker) for making the store safe for real orders and money
 
 ## Commands
@@ -36,6 +37,7 @@ Detailed context lives in `docs/context/` — read the relevant parts before cha
 - `npm test` (unit) · `npm run test:db` (integration, own throwaway DB) · `npm run test:e2e` (browser, own DB + server on :3200; `E2E_SERVER=prod` = production build). See "Tests" in architecture.md.
 - `npm run db:seed` — wipe catalog/orders/reviews and load sample data (keeps users). `SEED_REVIEWS=false` = catalog only (used for production)
 - `npm run db:demo` — add a year of **synthetic** orders/customers/reviews (local DB only; refuses non-localhost URLs) so the dashboard and reports have data. Demo rows are tagged (`+9170000…` phones, `TBS-D…` orders); `npm run db:demo -- --clean` removes them. Never run against production.
+- Docker (production build + its own Postgres, D-082): `docker compose up --build -d` → http://localhost:3000, seed once with `docker compose run --rm migrate npm run db:seed`. Guide: `docs/context/docker.md`. Shares port 3000 with `npm run dev` (`APP_PORT=3100` to move it).
 - Prisma blocks `migrate reset` / `--force-reset` from AI agents; ask the user to run those.
 
 ## Standing rules (do these every session)
