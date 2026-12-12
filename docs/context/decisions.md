@@ -538,3 +538,15 @@ rights handling, retention and breach steps. Full guide: `docs/context/complianc
   never be merged into code. The repo is public, so only local test data is ever screenshotted.
 - **Skills** `report-issue` (gather repro + screenshots, dry run, file with the user's OK) and `fix-issue` (claim,
   branch, reproduce first, fix, re-run on all three sizes, PR with `Closes #n`, owner merges).
+
+**D-084 · Regenerate package-lock.json instead of patching it** (2026-12-12, PR #15)
+- `npm ci` (the first step of `npm run ci`) failed on `main` with "Missing: @emnapi/runtime / @emnapi/core /
+  @emnapi/wasi-threads from lock file", on npm 10.9 and 11.4–11.6. Cause: bundled dependencies of the optional
+  WebAssembly builds `@tailwindcss/oxide-wasm32-wasi` and `@img/sharp-wasm32` weren't recorded the way `npm ci`
+  validates them. `npm install --package-lock-only`, removing just those entries, and a full `npm install` all
+  reproduced the bad layout.
+- A lock generated from scratch passes `npm ci` on npm 10 and 11, so that's what was committed. `package.json`
+  unchanged; 13 resolved versions moved within their ranges (patch releases, packages moving in the tree, `vite`
+  7 → 8, used only by vitest, which accepts both). Verified by the full `npm run ci -- --pr 15` and a staging deploy.
+- If `npm ci` complains about missing bundled/optional packages again: regenerate from scratch in a clean folder
+  (copy `package.json`, `npm install --package-lock-only`), check `npm ci --dry-run`, review the version diff.
