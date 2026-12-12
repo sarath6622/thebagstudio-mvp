@@ -36,3 +36,32 @@
 ## Next
 - User to review the branch; commit/push only when asked.
 - Step 2 when approved.
+
+---
+
+# Step 2 · Popularity (v0.17.0, same branch, D-070)
+
+## Asked
+- "now proceed with the second step". Step 1 was committed as `248fd67` (author hazeena <hazeena545@gmail.com>, set for this repo only).
+
+## Changed
+- Schema + migration `20261212010000_search_events`: `SearchEvent`, `SearchTerm` (generated against a replayed throwaway DB; real SQL; drift check exit 0).
+- `lib/search-popularity.ts` (+ tests), `lib/search-log.ts`, `app/api/search/log/route.ts`, `components/SearchLog.tsx`.
+- `lib/search.ts`: shop synonyms, popular searches first in suggestions, `suggestEmpty`, `refreshSearchCaches`. `lib/search-text.ts`: `mergeSynonyms`, synonyms parameter, `Object.hasOwn` fix.
+- `SearchBar`: empty-box Trending / Popular searches, section headings, product picks logged.
+- "Bestselling" sort (`catalog.ts`, `SortSelect`); home Bestsellers rail from sales.
+- Admin: `/admin/search`, `actions/search.ts`, `components/admin/SearchTerms.tsx`, sidebar link, audit area "Search words".
+- Cron: search rows pruned after 90 days. `db:demo`: 60 days of tagged searches incl. a "weekender bag" trend.
+- Release 0.17.0, D-070, architecture, CLAUDE.md.
+
+## Notes
+- After the migration the user's running `npm run dev` kept the old Prisma client (cached on `globalThis` in dev) and search requests returned 500 until it was restarted. After any schema change: restart the dev server.
+
+## Verified (step 2, after the dev server restart)
+- API: empty box → Trending ["weekender bag", …] + Popular; typing puts other shoppers' searches first; "trolley" → weekender/duffel via synonyms.
+- Log endpoint (curl): server-counted results (a fake `results: 999` ignored; "lether tote" → 1, corrected "leather tote"); repeat within 30 min → same id; a stranger's click refused; phone-number search not logged; bad body 400; `tbs_vid` httpOnly.
+- Browser 390×844: empty-box Trending/Popular; tap trending → results logged; open a product → click logged; first-time visitor (cookies cleared) → exactly 1 row; product picked from suggestions → `source: suggest` row with the click.
+- Bestselling sort and home row match units sold (30 days); Bestselling within Bottles.
+- Admin 1280 px (owner, first-time two-step setup): report (761 demo searches, tabs, pills), Hide "gym bag" → gone from Trending; Pin "School Backpack" → saved as "school backpack", first in Popular; synonym wallet → sling → "wallet" finds both slings; two-word synonym refused with a message; three entries in Activity log (area "Search words"); removal works.
+- Fixed while testing: popular searches showed the misspelling "bagpack" → `canonicalQuery` (spelling fixed, misspelling-synonyms replaced, duplicates merged); a first-time visitor's search was logged twice (dev double effects before the cookie existed) → `logOnce` per page session; home Bestsellers tie-break now matches the sort.
+- Cleanup: test searches deleted (1,441 tagged demo searches kept; `npm run db:demo -- --clean` removes them), test search words removed, owner's two-step setup reset, test browser signed out.

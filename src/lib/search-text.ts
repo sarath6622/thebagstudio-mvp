@@ -66,6 +66,19 @@ export function editDistance(a: string, b: string, max = 3): number {
 /** Word → how many times it appears in the shop's product names, categories and attributes. */
 export type Vocabulary = Map<string, number>;
 
+/** Word → other words that should also match: the built-in list plus the shop's own (admin, D-070). */
+export type Synonyms = Record<string, string[]>;
+
+/** The built-in synonyms with the shop's added on top (a shop entry adds to a built-in one, never removes). */
+export function mergeSynonyms(extra: { term: string; value: string | null }[]): Synonyms {
+  const out: Synonyms = { ...SEARCH_SYNONYMS };
+  for (const { term, value } of extra) {
+    const words = normalizeText(value ?? "").split(" ").filter((w) => w && w !== term);
+    if (term && words.length) out[term] = [...new Set([...(out[term] ?? []), ...words])];
+  }
+  return out;
+}
+
 /** How many typos a word of this length may have and still be corrected. */
 function allowedEdits(word: string, candidate: string) {
   if (word.length <= 3) return word[0] === candidate[0] ? 1 : 0;
@@ -78,8 +91,8 @@ function allowedEdits(word: string, candidate: string) {
  * synonym, or as the start of a known word) or nothing is close enough. `partial` = the customer may still be
  * typing it, so "botl" may become "bottle" (compared with the start of each word).
  */
-export function correctWord(word: string, vocab: Vocabulary, partial = false): string {
-  if (word.length < 3 || /\d/.test(word) || vocab.has(word) || Object.hasOwn(SEARCH_SYNONYMS, word)) return word;
+export function correctWord(word: string, vocab: Vocabulary, partial = false, synonyms: Synonyms = SEARCH_SYNONYMS): string {
+  if (word.length < 3 || /\d/.test(word) || vocab.has(word) || Object.hasOwn(synonyms, word)) return word;
   if (word.endsWith("s") && vocab.has(word.slice(0, -1))) return word;
   for (const w of vocab.keys()) if (w.startsWith(word)) return word;
 
@@ -112,13 +125,32 @@ export type Understood = {
 };
 
 /** Turn what the customer typed into words to look for. `partial`: they're still typing (autocomplete). */
-export function understandQuery(raw: string, vocab: Vocabulary, opts: { partial?: boolean; correct?: boolean } = {}): Understood {
+export function understandQuery(
+  raw: string,
+  vocab: Vocabulary,
+  opts: { partial?: boolean; correct?: boolean; synonyms?: Synonyms } = {},
+): Understood {
+  const synonyms = opts.synonyms ?? SEARCH_SYNONYMS;
   const normalized = normalizeText(raw);
   const typed = tokenize(normalized);
   const stillTyping = !!opts.partial && !/\s$/.test(raw); // a trailing space means the last word is finished
-  const words = typed.map((w, i) => (opts.correct === false ? w : correctWord(w, vocab, stillTyping && i === typed.length - 1)));
-  const groups = words.map((w) => [...new Set([w, ...(SEARCH_SYNONYMS[w] ?? [])])]);
+  const words = typed.map((w, i) => (opts.correct === false ? w : correctWord(w, vocab, stillTyping && i === typed.length - 1, synonyms)));
+  const groups = words.map((w) => [...new Set([w, ...((Object.hasOwn(synonyms, w) && synonyms[w]) || [])])]);
   return { normalized, words, corrected: words.some((w, i) => w !== typed[i]), groups };
+}
+
+/**
+ * How a logged search should be shown to others (D-070): spelling fixed, and synonyms that are only
+ * misspellings of a shop word replaced ("bagpack" → "backpack", "duffle" → "duffel"). A word the shop itself
+ * uses ("kids") is never changed. Popular searches are shown this way and merged when they become equal.
+ */
+export function canonicalQuery(raw: string, vocab: Vocabulary, synonyms: Synonyms = SEARCH_SYNONYMS): string {
+  return understandQuery(raw, vocab, { synonyms })
+    .words.map((w) => {
+      const to = Object.hasOwn(synonyms, w) ? synonyms[w][0] : undefined;
+      return to && !vocab.has(w) && vocab.has(to) && editDistance(w, to, 2) <= 2 ? to : w;
+    })
+    .join(" ");
 }
 
 const LEXEME = /^[a-z0-9]+(?:\.[0-9]+)?$/;

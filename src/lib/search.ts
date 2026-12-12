@@ -2,14 +2,18 @@ import "server-only";
 import { db } from "./db";
 import {
   buildPhrases,
+  canonicalQuery,
   matchesAllGroups,
+  mergeSynonyms,
   normalizeText,
   suggestPhrases,
   toTsQuery,
   understandQuery,
+  type Synonyms,
   type Understood,
   type Vocabulary,
 } from "./search-text";
+import { getPopularity, getSearchTerms, isHidden, resetPopularityCaches, type Popularity } from "./search-popularity";
 
 /**
  * Product search (D-069): used by the results page (lib/catalog.ts) and the suggestions while typing
@@ -23,15 +27,16 @@ const DEFAULT_BRAND = "The Bag Studio";
 const CATALOG_TTL_MS = 2 * 60_000;
 
 type CategoryEntry = { name: string; slug: string; parentName: string | null; words: string; count: number };
-type Catalog = { vocab: Vocabulary; phrases: Map<string, number>; categories: CategoryEntry[] };
+type Catalog = { vocab: Vocabulary; synonyms: Synonyms; phrases: Map<string, number>; categories: CategoryEntry[] };
 
 async function loadCatalog(): Promise<Catalog> {
-  const [products, categories] = await Promise.all([
+  const [products, categories, terms] = await Promise.all([
     db.product.findMany({
       where: { active: true },
       select: { name: true, brand: true, color: true, material: true, capacity: true, categoryId: true, category: { select: { name: true } } },
     }),
     db.category.findMany({ select: { id: true, name: true, slug: true, parentId: true, parent: { select: { name: true } } } }),
+    getSearchTerms(),
   ]);
 
   const vocab: Vocabulary = new Map();
@@ -47,6 +52,7 @@ async function loadCatalog(): Promise<Catalog> {
 
   return {
     vocab,
+    synonyms: mergeSynonyms(terms.synonyms),
     phrases: buildPhrases(products.map((p) => ({ ...p, category: p.category.name })), DEFAULT_BRAND),
     categories: categories.map((c) => ({
       name: c.name,
@@ -68,6 +74,12 @@ function getCatalog(): Promise<Catalog> {
     value.catch(() => (cached = null)); // don't keep a failed load
   }
   return cached.value;
+}
+
+/** After the shop changes its search words in the admin: rebuild on the next search (this server instance). */
+export function refreshSearchCaches() {
+  cached = null;
+  resetPopularityCaches();
 }
 
 type Row = { id: string; score: number };
@@ -117,8 +129,8 @@ export type ProductMatch = {
 
 /** Products matching a search. `correct: false` = search exactly what was typed ("Search instead for …"). */
 export async function matchProducts(raw: string, opts: { correct?: boolean; partial?: boolean; limit?: number } = {}): Promise<ProductMatch> {
-  const { vocab } = await getCatalog();
-  const understood = understandQuery(raw, vocab, opts);
+  const { vocab, synonyms } = await getCatalog();
+  const understood = understandQuery(raw, vocab, { ...opts, synonyms });
   const limit = opts.limit ?? 1000;
   const typed = understood.words.join(" ");
   const tsq = toTsQuery(understood.groups);
@@ -134,17 +146,41 @@ export async function matchProducts(raw: string, opts: { correct?: boolean; part
 export type Suggestions = {
   /** The spelling-fixed query, when a fix was made (also the first suggested search). */
   corrected: string | null;
+  /** Suggested searches; with an empty box, the popular ones. */
   queries: string[];
+  /** Empty box only: searches growing fastest this week. */
+  trending: string[];
   categories: { name: string; slug: string; parentName: string | null }[];
   products: { slug: string; name: string; price: number; mrp: number; inStock: boolean; image: string | null }[];
 };
 
-export const NO_SUGGESTIONS: Suggestions = { corrected: null, queries: [], categories: [], products: [] };
+export const NO_SUGGESTIONS: Suggestions = { corrected: null, queries: [], trending: [], categories: [], products: [] };
+
+/** Popular and trending searches as shown to others: spelled right, duplicates merged (people added up). */
+function shownPopularity(p: Popularity, catalog: Catalog) {
+  const people = new Map<string, number>();
+  const canon = (q: string) => {
+    const c = canonicalQuery(q, catalog.vocab, catalog.synonyms) || q;
+    people.set(c, (people.get(c) ?? 0) + (p.peopleByQuery.get(q) ?? 0));
+    return c;
+  };
+  const popular = [...new Set(p.popular.map(canon))];
+  const trending = [...new Set(p.trending.map(canon))];
+  return { popular, trending, people };
+}
+
+/** What to show when the search box is focused but empty: trending, then popular searches (pinned first). */
+export async function suggestEmpty(): Promise<Suggestions> {
+  const [catalog, popularity] = await Promise.all([getCatalog(), getPopularity()]);
+  const { popular, trending } = shownPopularity(popularity, catalog);
+  const top = trending.slice(0, 3);
+  return { ...NO_SUGGESTIONS, trending: top, queries: popular.filter((p) => !top.includes(p)).slice(0, 6) };
+}
 
 /** What to show under the search box while the customer types. */
 export async function suggest(raw: string): Promise<Suggestions> {
-  const catalog = await getCatalog();
-  const q = understandQuery(raw, catalog.vocab, { partial: true });
+  const [catalog, popularity, terms] = await Promise.all([getCatalog(), getPopularity(), getSearchTerms()]);
+  const q = understandQuery(raw, catalog.vocab, { partial: true, synonyms: catalog.synonyms });
   if (!q.groups.length) return NO_SUGGESTIONS;
   const typed = q.words.join(" ");
 
@@ -161,7 +197,13 @@ export async function suggest(raw: string): Promise<Suggestions> {
     .filter((p) => !!p)
     .map((p) => ({ slug: p.slug, name: p.name, price: p.price, mrp: p.mrp, inStock: p.stock > 0, image: p.images[0]?.url ?? null }));
 
-  let queries = suggestPhrases(catalog.phrases, q, 4);
+  // Searches other shoppers made (most people first) lead; phrases built from the catalogue fill the rest.
+  const shown = shownPopularity(popularity, catalog);
+  const popular = shown.popular
+    .filter((p) => matchesAllGroups(p, q.groups))
+    .sort((a, b) => Number(!a.startsWith(typed)) - Number(!b.startsWith(typed)) || (shown.people.get(b) ?? 0) - (shown.people.get(a) ?? 0));
+  const phrases = suggestPhrases(catalog.phrases, q, 8).filter((p) => !isHidden(p, terms.hidden));
+  let queries = [...new Set([...popular, ...phrases])].slice(0, 4);
   if (q.corrected) queries = [typed, ...queries.filter((s) => s !== typed)].slice(0, 4);
 
   const categories = catalog.categories
@@ -170,5 +212,5 @@ export async function suggest(raw: string): Promise<Suggestions> {
     .slice(0, 3)
     .map(({ name, slug, parentName }) => ({ name, slug, parentName }));
 
-  return { corrected: q.corrected ? typed : null, queries, categories, products };
+  return { corrected: q.corrected ? typed : null, queries, trending: [], categories, products };
 }

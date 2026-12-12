@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpLeft, LayoutGrid, Search, X } from "lucide-react";
+import { ArrowUpLeft, LayoutGrid, Search, TrendingUp, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Suggestions } from "@/lib/search";
@@ -11,7 +11,17 @@ import { cn } from "@/lib/utils";
  * Search box with suggestions while typing (D-069). Both the desktop bar and the phone row use
  * `useSearchBox`: it owns the text, fetches /api/search/suggest after a short pause, and implements the
  * ARIA combobox pattern (arrow keys move through the list, Enter opens the highlighted row, Escape closes it).
+ * An empty, focused box shows trending and popular searches (D-070). Picking a product from the list is
+ * logged as a search with a click (`logSearchBeacon`); the results page logs ordinary searches.
  */
+
+/** Tell the search log about a search; sendBeacon survives the navigation that follows. */
+export function logSearchBeacon(body: Record<string, unknown>) {
+  const data = JSON.stringify(body);
+  if (!navigator.sendBeacon?.("/api/search/log", data)) {
+    void fetch("/api/search/log", { method: "POST", body: data, keepalive: true }).catch(() => {});
+  }
+}
 
 const MIN_CHARS = 2;
 const PAUSE_MS = 180;
@@ -22,8 +32,10 @@ function useSuggestions(q: string, enabled: boolean) {
   const cache = useRef(new Map<string, Suggestions>());
   const key = q.replace(/\s+/g, " ").replace(/^ /, "").toLowerCase(); // a trailing space matters (word finished)
 
+  const wanted = key.trim() === "" || key.trim().length >= MIN_CHARS; // empty = popular searches
+
   useEffect(() => {
-    if (!enabled || key.trim().length < MIN_CHARS) return;
+    if (!enabled || !wanted) return;
     const hit = cache.current.get(key);
     if (hit) return setData({ key, value: hit });
     const ctrl = new AbortController();
@@ -42,26 +54,30 @@ function useSuggestions(q: string, enabled: boolean) {
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [key, enabled]);
+  }, [key, enabled, wanted]);
 
-  // Keep showing the last answer while the next one loads (no flicker), but nothing for too-short text.
-  return enabled && key.trim().length >= MIN_CHARS ? data?.value ?? null : null;
+  // Keep showing the last answer while the next one loads (no flicker), but nothing for one letter, and
+  // never an old typed answer under an empty box (or the other way round).
+  if (!enabled || !wanted || !data || (data.key.trim() === "") !== (key.trim() === "")) return null;
+  return data.value;
 }
 
 type Item =
-  | { kind: "query"; text: string }
+  | { kind: "query"; text: string; section: "trending" | "popular" | null }
   | { kind: "category"; text: string; parent: string | null; href: string }
   | { kind: "product"; text: string; href: string; image: string | null; price: number; inStock: boolean }
   | { kind: "all"; text: string };
 
 function toItems(s: Suggestions | null, q: string): Item[] {
   if (!s) return [];
+  const empty = q.trim() === "";
   const items: Item[] = [
-    ...s.queries.map((text): Item => ({ kind: "query", text })),
+    ...s.trending.map((text): Item => ({ kind: "query", text, section: "trending" })),
+    ...s.queries.map((text): Item => ({ kind: "query", text, section: empty ? "popular" : null })),
     ...s.categories.map((c): Item => ({ kind: "category", text: c.name, parent: c.parentName, href: `/products?category=${c.slug}` })),
     ...s.products.map((p): Item => ({ kind: "product", text: p.name, href: `/products/${p.slug}`, image: p.image, price: p.price, inStock: p.inStock })),
   ];
-  if (items.length) items.push({ kind: "all", text: s.corrected ?? q.trim() });
+  if (items.length && !empty) items.push({ kind: "all", text: s.corrected ?? q.trim() });
   return items;
 }
 
@@ -87,7 +103,11 @@ function useSearchBox({ onDone, onEscape }: { onDone?: () => void; onEscape?: ()
     setQ(t);
     go(t ? `/products?${new URLSearchParams({ q: t })}` : "/products");
   };
-  const pick = (item: Item) => (item.kind === "query" || item.kind === "all" ? search(item.text) : go(item.href));
+  const pick = (item: Item) => {
+    if (item.kind === "query" || item.kind === "all") return search(item.text);
+    if (item.kind === "product") logSearchBeacon({ type: "search", q, source: "suggest", slug: item.href.split("/").pop() });
+    go(item.href);
+  };
   /** ↖ on a suggested search: put it in the box to keep typing. */
   const fill = (text: string) => {
     setQ(`${text} `);
@@ -136,7 +156,7 @@ function useSearchBox({ onDone, onEscape }: { onDone?: () => void; onEscape?: ()
 
   const list = (className: string) => (
     <>
-      <span className="sr-only" aria-live="polite">{show ? `${items.length} suggestions. Use up and down arrows to choose.` : ""}</span>
+      <span className="sr-only" aria-live="polite">{show && q.trim() ? `${items.length} suggestions. Use up and down arrows to choose.` : ""}</span>
       {show && <SuggestionList id={listId} items={items} active={active} q={q} pick={pick} fill={fill} className={className} />}
     </>
   );
@@ -173,8 +193,8 @@ function SuggestionList({
       {text}
     </div>
   );
-  const firstCategory = items.findIndex((it) => it.kind === "category");
-  const firstProduct = items.findIndex((it) => it.kind === "product");
+  const sectionOf = (it: Item) => (it.kind === "query" ? it.section : it.kind);
+  const TITLES: Record<string, string> = { trending: "Trending", popular: "Popular searches", category: "Categories", product: "Products" };
 
   return (
     <div
@@ -187,12 +207,14 @@ function SuggestionList({
     >
       {items.map((it, i) => (
         <div key={`${it.kind}-${it.text}-${i}`} role="presentation">
-          {i === firstCategory && heading("Categories")}
-          {i === firstProduct && heading("Products")}
+          {(() => {
+            const sec = sectionOf(it);
+            return sec && TITLES[sec] && (i === 0 || sectionOf(items[i - 1]) !== sec) ? heading(TITLES[sec]) : null;
+          })()}
           {it.kind === "query" && (
             <div {...row(i)}>
-              <Search className="size-4 shrink-0 text-muted" aria-hidden />
-              <span className="flex-1 min-w-0 truncate"><Completion text={it.text} q={q} /></span>
+              {it.section === "trending" ? <TrendingUp className="size-4 shrink-0 text-muted" aria-hidden /> : <Search className="size-4 shrink-0 text-muted" aria-hidden />}
+              <span className="flex-1 min-w-0 truncate">{it.section ? it.text : <Completion text={it.text} q={q} />}</span>
               <button
                 type="button"
                 tabIndex={-1}

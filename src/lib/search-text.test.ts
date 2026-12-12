@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPhrases,
+  canonicalQuery,
+  mergeSynonyms,
   correctWord,
   editDistance,
   normalizeText,
@@ -106,6 +108,34 @@ describe("understandQuery", () => {
     expect(understandQuery("steel botl", vocab, { partial: true }).words).toEqual(["steel", "bottle"]);
     expect(understandQuery("steel insl", vocab, { partial: true }).words).toEqual(["steel", "insulated"]);
     expect(understandQuery("steel insl ", vocab, { partial: true }).words).toEqual(["steel", "insl"]);
+  });
+});
+
+describe("shop synonyms", () => {
+  it("add to the built-in list", () => {
+    const syn = mergeSynonyms([{ term: "bag", value: "Tote, Sling" }, { term: "flask", value: "thermos" }]);
+    expect(syn.bag).toEqual(["tote", "sling"]);
+    expect(syn.flask).toEqual(["bottle", "insulated", "thermos"]);
+    expect(understandQuery("bag", vocab, { synonyms: syn }).groups).toEqual([["bag", "tote", "sling"]]);
+  });
+  it("keep a shop synonym from being 'corrected'", () => {
+    expect(understandQuery("pouchy", vocab, { synonyms: mergeSynonyms([{ term: "pouchy", value: "sling" }]) }).words).toEqual(["pouchy"]);
+  });
+  it("ignore empty values and inherited object keys", () => {
+    expect(mergeSynonyms([{ term: "x", value: "" }]).x).toBeUndefined();
+    expect(understandQuery("constructor", vocab).groups).toEqual([["constructor"]]);
+  });
+});
+
+describe("canonicalQuery", () => {
+  it("shows popular searches spelled right", () => {
+    expect(canonicalQuery("Bagpack", vocab)).toBe("backpack");
+    expect(canonicalQuery("botle", vocab)).toBe("bottle");
+    expect(canonicalQuery("the copper  bottle", vocab)).toBe("copper bottle");
+  });
+  it("keeps real shop words and meaningful synonyms", () => {
+    expect(canonicalQuery("thermos", vocab)).toBe("thermos"); // a different word, not a typo
+    expect(canonicalQuery("steel bottle", vocab)).toBe("steel bottle");
   });
 });
 

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { db } from "@/lib/db";
 import { getCategories } from "@/lib/catalog";
+import { getSales } from "@/lib/search-popularity";
 import { ProductCard } from "@/components/ProductCard";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [categories, featured, newest, photos] = await Promise.all([
+  const [categories, featured, newest, photos, sales] = await Promise.all([
     getCategories(),
     db.product.findMany({
       where: { active: true, featured: true },
@@ -26,7 +27,20 @@ export default async function Home() {
       orderBy: { review: { createdAt: "desc" } },
       take: 8,
     }),
+    getSales(),
   ]);
+
+  // Bestsellers = most units sold in paid orders (D-070); topped up with featured products while the shop
+  // has too few sales to fill the row.
+  const topIds = [...sales].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 16);
+  const sold = topIds.length
+    ? await db.product.findMany({ where: { id: { in: topIds }, active: true }, include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } } })
+    : [];
+  // Same order as the "Bestselling" sort: units, then featured, then reviews.
+  const ranked = [...sold]
+    .sort((a, b) => (sales.get(b.id) ?? 0) - (sales.get(a.id) ?? 0) || Number(b.featured) - Number(a.featured) || b.ratingCount - a.ratingCount || a.id.localeCompare(b.id))
+    .slice(0, 8);
+  const bestsellers = ranked.length >= 4 ? ranked : [...ranked, ...featured.filter((p) => !ranked.some((r) => r.id === p.id))].slice(0, 8);
 
   return (
     <div>
@@ -82,7 +96,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <ProductRail title="Bestsellers" href="/products?sort=rating" products={featured} />
+      <ProductRail title="Bestsellers" href="/products?sort=bestselling" products={bestsellers} />
       <ProductRail title="New arrivals" href="/products?sort=newest" products={newest} />
 
       {photos.length > 0 && (

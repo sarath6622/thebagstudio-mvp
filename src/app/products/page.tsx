@@ -7,6 +7,7 @@ import { FilterPanel } from "@/components/filters/FilterPanel";
 import { MobileFilterBar } from "@/components/filters/MobileFilterBar";
 import { ActiveFilters } from "@/components/filters/ActiveFilters";
 import { SortSelect } from "@/components/filters/SortSelect";
+import { SearchLog } from "@/components/SearchLog";
 import { getCategories } from "@/lib/catalog";
 
 export const metadata: Metadata = { title: "Shop" };
@@ -24,6 +25,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-4 md:py-8">
+      {f.q && <SearchLog q={f.q} exact={f.exact} />}
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl md:text-3xl font-bold">{heading}</h1>
@@ -71,7 +73,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               </div>
             )
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-6 md:gap-x-5">
+            <div data-search-results className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-6 md:gap-x-5">
               {products.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}

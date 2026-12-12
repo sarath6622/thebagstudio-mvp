@@ -7,6 +7,7 @@
  * Everything it creates is tagged so --clean can find it:
  *   customers  phone +91 70000 xxxxx
  *   orders     number TBS-D…   (12 months of history, Kerala festival peaks, evening-heavy)
+ *   searches   visitorId demo-… (60 days of search log, incl. typos, searches that find nothing, a trend)
  * Product stock is not changed (orders are written directly, not through checkout).
  * Needs the catalog from `npm run db:seed` (or any products) to exist first. */
 import { PrismaClient } from "@prisma/client";
@@ -21,6 +22,7 @@ if (!/@(localhost|127\.0\.0\.1)[:/]/.test(url)) {
 }
 
 const PHONE_PREFIX = "+9170000";
+const SEARCH_PREFIX = "demo-";
 const ORDER_PREFIX = "TBS-D";
 const DAY = 86_400_000;
 const DAYS = 365;
@@ -97,8 +99,9 @@ async function clean() {
   const o = await db.order.deleteMany({ where: demoOrders });
   await db.review.deleteMany({ where: { userId: { in: ids } } });
   const u = await db.user.deleteMany({ where: { id: { in: ids } } });
+  const s = await db.searchEvent.deleteMany({ where: { visitorId: { startsWith: SEARCH_PREFIX } } });
   await refreshRatings([...new Set(reviews.map((r) => r.productId))]);
-  return { orders: o.count, customers: u.count, reviews: reviews.length };
+  return { orders: o.count, customers: u.count, reviews: reviews.length, searches: s.count };
 }
 
 async function refreshRatings(productIds: string[]) {
@@ -111,7 +114,7 @@ async function refreshRatings(productIds: string[]) {
 async function main() {
   const removed = await clean();
   if (CLEAN) {
-    console.log(`Removed demo data: ${removed.orders} orders, ${removed.customers} customers, ${removed.reviews} reviews.`);
+    console.log(`Removed demo data: ${removed.orders} orders, ${removed.customers} customers, ${removed.reviews} reviews, ${removed.searches} searches.`);
     return;
   }
 
@@ -304,10 +307,54 @@ async function main() {
   }
   await refreshRatings([...new Set(delivered.map((d) => d.productId))]);
 
+  const searches = await demoSearches(products, now);
+
   const counts = await db.order.groupBy({ by: ["status"], where: { number: { startsWith: ORDER_PREFIX } }, _count: true });
-  console.log(`Demo data: ${customers.length} customers, ${made} orders over ${DAYS} days, ${reviews} reviews.`);
+  console.log(`Demo data: ${customers.length} customers, ${made} orders over ${DAYS} days, ${reviews} reviews, ${searches} searches.`);
   console.log("By status:", Object.fromEntries(counts.map((c) => [c.status, c._count])));
   console.log("Remove it any time with: npm run db:demo -- --clean");
+}
+
+/**
+ * 60 days of search log (D-070). [search, weight, word that finds its products (null = finds nothing)].
+ * Results are counted with a simple name/category match: close enough for the report and popular searches.
+ */
+const SEARCHES: [string, number, string | null][] = [
+  ["backpack", 14, "backpack"], ["laptop bag", 9, "laptop"], ["water bottle", 12, "bottle"], ["copper bottle", 8, "copper"],
+  ["tote bag", 7, "tote"], ["steel bottle", 7, "steel"], ["sling bag", 6, "sling"], ["duffel", 4, "duffel"],
+  ["kids bottle", 5, "kids"], ["leather tote", 3, "leather"], ["gym bag", 4, "gym"], ["sipper", 4, "sipper"],
+  ["bagpack", 5, "backpack"], ["botle", 2, "bottle"], ["coper bottle", 2, "copper"], ["insulated bottle", 4, "insulated"],
+  ["trolley bag", 6, null], ["wallet", 4, null], ["lunch box", 3, null], ["umbrella", 2, null], ["school bag", 5, "backpack"],
+];
+
+async function demoSearches(products: { id: string; name: string; category: { name: string } }[], now: number) {
+  const matches = (word: string | null) =>
+    word ? products.filter((p) => `${p.name} ${p.category.name}`.toLowerCase().includes(word)) : [];
+  const rows: { query: string; results: number; corrected: string | null; source: string; visitorId: string; network: string; clickedProductId: string | null; createdAt: Date }[] = [];
+  const add = (query: string, word: string | null, ageDays: number) => {
+    const found = matches(word);
+    const visitor = Math.floor(rand() * 900);
+    rows.push({
+      query,
+      results: found.length,
+      corrected: ["bagpack", "botle", "coper bottle"].includes(query) ? query.replace("bagpack", "backpack").replace("botle", "bottle").replace("coper", "copper") : null,
+      source: rand() < 0.12 && found.length ? "suggest" : "results",
+      visitorId: `${SEARCH_PREFIX}v${visitor}`,
+      network: `${SEARCH_PREFIX}n${Math.floor(visitor / 3)}`,
+      clickedProductId: found.length && rand() < 0.55 ? pick(found).id : null,
+      createdAt: new Date(now - ageDays * DAY - rand() * DAY),
+    });
+  };
+  for (let day = 0; day < 60; day++) {
+    for (let n = Math.floor(between(18, 30)); n > 0; n--) {
+      const [query, , word] = weighted(SEARCHES.map((x) => [x, x[1]] as [typeof x, number]));
+      add(query, word, day);
+    }
+    // A trend: holiday travel this week.
+    if (day < 7) for (let n = Math.floor(between(4, 8)); n > 0; n--) add("weekender bag", "weekender", day);
+  }
+  await db.searchEvent.createMany({ data: rows });
+  return rows.length;
 }
 
 main()

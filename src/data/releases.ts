@@ -16,6 +16,24 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.17.0",
+    date: "2026-12-12",
+    title: "Popular searches and real bestsellers",
+    summary: "The shop now learns from what customers search for and buy: popular and trending searches in the search box, bestsellers based on real sales, and a search report in the admin.",
+    added: [
+      "Tapping the empty search box shows trending searches and the searches most people make. A search is only offered to others once people on several different networks have made it and it finds products, so it can't be faked",
+      "While typing, searches other customers made come first in the suggestions",
+      "A \"Bestselling\" sort on every product list, based on units sold in paid orders over the last 30 days (or the last year while sales are few). Choose a category, then Bestselling, to see what's popular in it",
+      "Admin → Search: how often each search is made, by how many people, how many products it finds and how often a product is opened from it. Separate lists show searches that found nothing (products to stock, words to add) and searches where nobody opened anything",
+      "Admin → Search → Search words: pin searches to offer everyone (useful while the shop is new), hide searches that should never be suggested, and add your own synonyms. Every change is in the activity log",
+    ],
+    changed: [
+      "The home page Bestsellers row now shows the products that actually sell best, topped up with featured products while there are few sales. \"See all\" opens the Bestselling list",
+      "To make this work, the shop now records each search: the words, how many products it found and which product was opened. Searches are counted, never shown per customer, searches that look like phone numbers or PIN codes aren't recorded, and the record is deleted after 90 days",
+    ],
+    fixed: ["Searching for certain unusual words (such as \"constructor\") could show an error page"],
+  },
+  {
     version: "0.16.0",
     date: "2026-12-12",
     title: "Smarter search with suggestions",

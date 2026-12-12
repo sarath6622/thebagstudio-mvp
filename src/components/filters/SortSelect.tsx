@@ -6,6 +6,7 @@ import { Select } from "@/components/ui/Select";
 
 export const SORT_OPTIONS = [
   ["relevance", "Featured"],
+  ["bestselling", "Bestselling"],
   ["price-asc", "Price: Low to High"],
   ["price-desc", "Price: High to Low"],
   ["rating", "Avg. Customer Review"],

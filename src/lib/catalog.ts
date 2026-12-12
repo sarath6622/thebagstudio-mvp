@@ -3,11 +3,13 @@ import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { REVENUE_STATUSES } from "./utils";
 import { matchProducts } from "./search";
+import { getSales } from "./search-popularity";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 export const SORTS = {
   relevance: "Featured",
+  bestselling: "Bestselling",
   "price-asc": "Price: Low to High",
   "price-desc": "Price: High to Low",
   rating: "Avg. Customer Review",
@@ -100,18 +102,26 @@ export async function searchProducts(sp: SearchParams) {
 
   const include = { images: { orderBy: { sortOrder: "asc" }, take: 1 }, category: true } satisfies Prisma.ProductInclude;
 
-  // A search sorted by relevance is ordered by its scores; everything else by the columns above.
+  // A search sorted by relevance is ordered by its scores, "Bestselling" by units sold (D-070); everything
+  // else by the columns above.
   const page = async () => {
-    if (!scores || f.sort !== "relevance") {
+    const ranking = scores && f.sort === "relevance" ? scores : f.sort === "bestselling" ? await getSales() : null;
+    if (!ranking) {
       const [total, products] = await Promise.all([
         db.product.count({ where }),
         db.product.findMany({ where, orderBy, skip: (f.page - 1) * PAGE_SIZE, take: PAGE_SIZE, include }),
       ]);
       return { total, products };
     }
-    const ids = (await db.product.findMany({ where, select: { id: true } }))
-      .map((r) => r.id)
-      .sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0) || a.localeCompare(b));
+    const ids = (await db.product.findMany({ where, select: { id: true, featured: true, ratingCount: true } }))
+      .sort(
+        (a, b) =>
+          (ranking.get(b.id) ?? 0) - (ranking.get(a.id) ?? 0) ||
+          Number(b.featured) - Number(a.featured) ||
+          b.ratingCount - a.ratingCount ||
+          a.id.localeCompare(b.id),
+      )
+      .map((r) => r.id);
     const pageIds = ids.slice((f.page - 1) * PAGE_SIZE, f.page * PAGE_SIZE);
     const rows = pageIds.length ? await db.product.findMany({ where: { id: { in: pageIds } }, include }) : [];
     return { total: ids.length, products: pageIds.map((id) => rows.find((r) => r.id === id)!).filter(Boolean) };
