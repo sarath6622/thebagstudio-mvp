@@ -11,7 +11,7 @@ import { FREE_SHIPPING_ABOVE, SHIPPING_FEE } from "@/lib/money";
  * Bump POLICY_VERSION whenever the wording of the privacy notice or terms changes in a way customers should see:
  * customers are shown the notice again and their acceptance is recorded with the new version (User.policyVersion).
  */
-export const POLICY_VERSION = "2026-12-12";
+export const POLICY_VERSION = "2026-12-12.2"; // .2: search and browsing history added (D-085)
 /** Shown as "Last updated" on every policy page. */
 export const POLICIES_UPDATED = "12 December 2026";
 
@@ -58,6 +58,7 @@ export const policy = {
   retention: {
     orderYears: 8, // GST law: accounts and records for 72 months after the annual return is due
     loginRecordDays: 365, // login codes and signed-in devices, kept a year after they end (DPDP Rules 2025, rule 8(3))
+    historyDays: 90, // search log and recently viewed products (D-084, D-085)
   },
 } as const;
 

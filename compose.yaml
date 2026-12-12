@@ -1,0 +1,51 @@
+# The Bag Studio on your machine with Docker (docs/context/docker.md):
+#   cp .env.docker.example .env.docker   (then set AUTH_SECRET)
+#   docker compose up --build             → http://localhost:3000
+# db: PostgreSQL · migrate: applies prisma/migrations, then exits · app: the shop (production build)
+
+name: thebagstudio
+
+x-database: &database
+  # Both point at the db container: the app (pooled in production) and migrations (direct) use the same one here.
+  DATABASE_URL: postgres://tbs:tbs@db:5432/thebagstudio
+  DATABASE_URL_UNPOOLED: postgres://tbs:tbs@db:5432/thebagstudio
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: tbs
+      POSTGRES_PASSWORD: tbs # only reachable inside Docker's network (no port published)
+      POSTGRES_DB: thebagstudio
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tbs -d thebagstudio"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build: { context: ., target: tools }
+    environment: *database
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  app:
+    build: { context: ., target: runner }
+    env_file: .env.docker
+    environment:
+      <<: *database
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  uploads:

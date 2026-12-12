@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Package, LayoutDashboard, LogOut, Sparkles, MonitorSmartphone, LifeBuoy, ShieldCheck, Download } from "lucide-react";
+import { ChevronRight, History, Package, LayoutDashboard, LogOut, Sparkles, MonitorSmartphone, LifeBuoy, ShieldCheck, Download } from "lucide-react";
 import { currentVersion } from "@/data/releases";
 import { getSession, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -8,6 +8,8 @@ import { isAdminRole } from "@/lib/roles";
 import { logout, logoutEverywhere } from "@/actions/auth";
 import { maskPhone } from "@/lib/phone";
 import { NameEditor } from "@/components/NameEditor";
+import { HISTORY_DAYS, historyCounts, historyOwner } from "@/lib/history";
+import { clearSearchHistory, clearViewHistory } from "@/actions/history";
 import { DeleteAccount } from "@/components/DeleteAccount";
 import { policy } from "@/data/business";
 
@@ -15,7 +17,7 @@ export const metadata: Metadata = { title: "Your account" };
 
 export default async function AccountPage() {
   const user = await requireUser("/account");
-  const [session, devices] = await Promise.all([
+  const [session, devices, history] = await Promise.all([
     getSession(),
     db.session.findMany({
       where: { userId: user.id, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -23,6 +25,7 @@ export default async function AccountPage() {
       take: 10,
       select: { id: true, lastSeenAt: true, userAgent: true },
     }),
+    historyOwner().then(historyCounts),
   ]);
   return (
     <div className="mx-auto max-w-lg px-4 py-6 md:py-10 space-y-4">
@@ -58,6 +61,17 @@ export default async function AccountPage() {
           <button className="text-sm font-medium text-red-700 underline underline-offset-2">Log out of all devices</button>
         </form>
         <p className="text-xs text-muted mt-1">Use this if you lost a phone or signed in on someone else&apos;s device.</p>
+      </section>
+      <section className="card p-5" aria-labelledby="history">
+        <h2 id="history" className="font-semibold flex items-center gap-2"><History className="size-4 text-brand" /> Search &amp; browsing history</h2>
+        <p className="text-sm text-muted mt-1">
+          Your recent searches and the products you open are used to show &ldquo;Recently viewed&rdquo; and to put things you like first in
+          search results. Only you see them, and they&apos;re deleted after {HISTORY_DAYS} days.
+        </p>
+        <ul className="mt-3 divide-y divide-line text-sm">
+          <HistoryRow label="Recent searches" count={history.searches} action={clearSearchHistory} />
+          <HistoryRow label="Products you viewed" count={history.viewed} action={clearViewHistory} />
+        </ul>
       </section>
       <section className="card p-5 space-y-3" aria-labelledby="your-data">
         <h2 id="your-data" className="font-semibold flex items-center gap-2"><ShieldCheck className="size-4 text-brand" /> Your data</h2>
@@ -102,5 +116,20 @@ function Row({ href, icon, label }: { href: string; icon: React.ReactNode; label
       <span className="flex-1 font-medium">{label}</span>
       <ChevronRight className="size-4 text-muted" />
     </Link>
+  );
+}
+
+function HistoryRow({ label, count, action }: { label: string; count: number; action: () => Promise<void> }) {
+  return (
+    <li className="py-2.5 flex items-center justify-between gap-3">
+      <span>
+        {label} <span className="text-muted">· {count}</span>
+      </span>
+      {count > 0 && (
+        <form action={action}>
+          <button className="font-medium text-red-700 underline underline-offset-2">Clear</button>
+        </form>
+      )}
+    </li>
   );
 }

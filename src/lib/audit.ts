@@ -53,6 +53,7 @@ export const AUDIT_AREAS: Record<string, string> = {
   product: "Products",
   category: "Categories",
   review: "Reviews",
+  search: "Search words",
   export: "Exports",
   admin: "Admins",
   auth: "Admin sign-in",

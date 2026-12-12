@@ -46,6 +46,9 @@ export default function PrivacyPage() {
             <tr><td>Your cart</td><td>So it&apos;s still there when you come back.</td></tr>
             <tr><td>Reviews and review photos you post</td><td>To show other shoppers, with your first name. Only customers who bought the product can review it.</td></tr>
             <tr><td>Sign-in records: IP address, browser and device type, and when you signed in and were last active</td><td>To keep your account safe, show you your signed-in devices, and stop abuse such as fake sign-ups and bots.</td></tr>
+            <tr><td>Searches you make in the shop: the words, how many products were found and which one you opened</td><td>To show your recent searches, suggest popular searches to everyone (only once people on several different networks searched the same thing, never linked to you) and improve search. Searches that look like phone numbers or PIN codes aren&apos;t recorded.</td></tr>
+            <tr><td>Products you open</td><td>To show &ldquo;Recently viewed&rdquo; and to put the kinds of products you look at first in search results. You can clear both on your account page.</td></tr>
+            <tr><td>A random device identifier, in a cookie</td><td>To link your recent searches and viewed products to your device while you&apos;re not logged in, and to count searches by people rather than page refreshes. It contains no personal details.</td></tr>
             <tr><td>Technical error reports</td><td>To find and fix problems on the site. Phone numbers, addresses and similar details are removed before a report is sent.</td></tr>
           </tbody>
         </table>
@@ -80,6 +83,7 @@ export default function PrivacyPage() {
           <li><b>Orders, payments and refunds</b>, with their delivery details: {policy.retention.orderYears} years, because tax law (GST) requires these records. This applies even if you delete your account.</li>
           <li><b>Login codes and sign-in records</b>: one year after they end, as the DPDP Rules require for records of processing. Then they&apos;re deleted automatically.</li>
           <li><b>Your account, saved address, cart and reviews</b>: until you delete your account (or ask us to).</li>
+          <li><b>Searches and products you viewed</b>: {policy.retention.historyDays} days, then deleted automatically. You can clear them sooner on your account page; deleting your account deletes your viewed products and unlinks your searches from you.</li>
           <li><b>Error reports</b>: up to 90 days with our error-tracking provider.</li>
         </ul>
       </section>

@@ -16,6 +16,61 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.26.0",
+    date: "2026-12-12",
+    title: "Recently viewed, similar products and bought together",
+    summary: "The shop now remembers what each shopper looked at and searched for, so they can pick up where they left off, and suggests products that go well together.",
+    added: [
+      "\"Recently viewed\" on the home page and on product pages: the products a shopper opened lately, newest first, with a Clear link",
+      "\"Recent searches\" at the top of the empty search box, each with × to remove it and a Clear link for all of them",
+      "\"Frequently bought together\" on product pages: products other customers bought in the same order (shown once at least two different customers did, only products in stock right now)",
+      "Account → Search & browsing history: how many searches and viewed products are saved, with Clear buttons, and a short note on what they're used for",
+    ],
+    fixed: [
+      "\"Download my data\" now includes the customer's searches and viewed products, and \"Delete my account\" deletes their viewed products and unlinks their searches from them. The privacy notice lists search and browsing history and how long it's kept, so customers are shown the updated notice at their next login",
+    ],
+    changed: [
+      "\"You may also like\" is now \"Similar products\": the same kind of product first, then a similar price, colour or material, with out-of-stock products last",
+      "Search results sorted by \"Best match\" lean slightly towards the categories and colours a shopper looks at or has bought (for example, someone who browses totes sees totes first when searching \"bag\"). What was typed always matters most, and other sorts are not affected",
+      "To make this work, the shop now records which products each visitor opens. A guest's history is linked to their device (not their name or number), and a customer's history is hidden from the next person on that device once they sign out (and that person's views are never added to it); signed-in customers see their own on every device. Nobody else sees it, admins included, customers can clear it at any time, and it is deleted after 90 days",
+    ],
+  },
+  {
+    version: "0.25.0",
+    date: "2026-12-12",
+    title: "Popular searches and real bestsellers",
+    summary: "The shop now learns from what customers search for and buy: popular and trending searches in the search box, bestsellers based on real sales, and a search report in the admin.",
+    added: [
+      "Tapping the empty search box shows trending searches and the searches most people make. A search is only offered to others once people on several different networks have made it and it finds products, so it can't be faked",
+      "While typing, searches other customers made come first in the suggestions",
+      "A \"Bestselling\" sort on every product list, based on units sold in paid orders over the last 30 days (or the last year while sales are few). Choose a category, then Bestselling, to see what's popular in it",
+      "Admin → Search: how often each search is made, by how many people, how many products it finds and how often a product is opened from it. Separate lists show searches that found nothing (products to stock, words to add) and searches where nobody opened anything",
+      "Admin → Search → Search words: pin searches to offer everyone (useful while the shop is new), hide searches that should never be suggested, and add your own synonyms. Every change is in the activity log",
+    ],
+    changed: [
+      "The home page Bestsellers row now shows the products that actually sell best, topped up with featured products while there are few sales. \"See all\" opens the Bestselling list",
+      "To make this work, the shop now records each search: the words, how many products it found and which product was opened. Searches are counted, never shown per customer, searches that look like phone numbers or PIN codes aren't recorded, and the record is deleted after 90 days",
+    ],
+    fixed: ["Searching for certain unusual words (such as \"constructor\") could show an error page"],
+  },
+  {
+    version: "0.24.0",
+    date: "2026-12-12",
+    title: "Smarter search with suggestions",
+    summary: "Search now suggests products, categories and searches while you type, forgives spelling mistakes and shows the best matches first.",
+    added: [
+      "Suggestions while typing in the search box: matching searches, categories and products with their photo and price. Tap a suggestion to go straight there, or tap ↖ to put it in the box and keep typing. Works with the keyboard too (arrow keys, Enter, Escape)",
+      "Spelling mistakes are fixed: \"lether tote\" shows leather totes and says \"Showing results for leather tote\", with a link to search exactly what was typed instead",
+      "Search understands other words for the same thing (\"rucksack\" or \"bagpack\" finds backpacks, \"flask\" finds bottles, \"jhola\" finds totes) and sizes written different ways (\"1 litre\", \"1000 ml\" and \"1L\" are the same)",
+      "When nothing has every word of a search, products matching some of the words are shown, with a note saying so",
+    ],
+    changed: [
+      "Search results are ordered by how well they match (\"Best match\"): products named after the search come first, then matches in the category, colour or material, then in the description. Out-of-stock products move to the end instead of mixing in",
+      "\"bottles\" and \"bottle\" now find the same products, and searching a size such as \"750ml\" works",
+      "A search with no results suggests checking the spelling and offers links to browse Bags and Bottles",
+    ],
+  },
+  {
     version: "0.23.0",
     date: "2026-12-12",
     title: "GST tax invoices and credit notes",

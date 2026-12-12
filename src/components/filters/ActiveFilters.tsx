@@ -8,7 +8,7 @@ export function ActiveFilters() {
   const { sp, update, toggle, getList } = useFilters();
   const chips: { label: string; remove: () => void }[] = [];
 
-  if (sp.get("q")) chips.push({ label: `“${sp.get("q")}”`, remove: () => update({ q: null }) });
+  if (sp.get("q")) chips.push({ label: `“${sp.get("q")}”`, remove: () => update({ q: null, exact: null }) });
   const min = sp.get("minPrice"), max = sp.get("maxPrice");
   if (min || max)
     chips.push({
@@ -30,7 +30,7 @@ export function ActiveFilters() {
       ))}
       <button
         onClick={() =>
-          update({ q: null, minPrice: null, maxPrice: null, rating: null, brand: null, color: null, material: null, capacity: null, inStock: null })
+          update({ q: null, exact: null, minPrice: null, maxPrice: null, rating: null, brand: null, color: null, material: null, capacity: null, inStock: null })
         }
         className="chip border-transparent bg-transparent text-brand"
       >

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BadgeCheck, Banknote, Camera, ChevronRight, RotateCcw, Truck } from "lucide-react";
 import { db } from "@/lib/db";
-import { getProductBySlug, getProductReviews, getRelatedProducts, liveStock } from "@/lib/storefront";
+import { getBoughtTogether, getProductBySlug, getProductReviews, getRelatedProducts, liveStock, liveStocks, withLiveStock } from "@/lib/storefront";
 import { getUser } from "@/lib/auth";
 import { Gallery } from "@/components/Gallery";
 import { AddToCart } from "@/components/AddToCart";
@@ -13,6 +13,10 @@ import { ReviewForm } from "@/components/ReviewForm";
 import { hasBought } from "@/lib/catalog";
 import { ProductCard } from "@/components/ProductCard";
 import { PhotoLightbox } from "@/components/PhotoLightbox";
+import { ProductRail } from "@/components/ProductRail";
+import { RecentlyViewed } from "@/components/RecentlyViewed";
+import { ViewLog } from "@/components/ViewLog";
+import { Suspense } from "react";
 import { FREE_SHIPPING_ABOVE, formatINR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +24,8 @@ const REVIEWS_SHOWN = 6;
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ stars?: string; photos?: string; all?: string }> };
 
-// Product, reviews and related items come from the data cache (D-078); stock, "my review" and "bought it" are live.
+// Product, reviews, similar and bought-together items come from the data cache (D-078); stock, "my review",
+// "bought it" and recently viewed are live (D-085).
 const load = (slug: string) => getProductBySlug(slug);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -37,14 +42,20 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const s = Number(stars);
   const starFilter = Number.isInteger(s) && s >= 1 && s <= 5 ? s : undefined;
 
-  const [stock, { reviews, counts, photos: allPhotos }, myReview, related, bought] = await Promise.all([
+  const [stock, { reviews, counts, photos: allPhotos }, myReview, cachedRelated, bought, cachedTogether] = await Promise.all([
     liveStock(cachedProduct.id),
     getProductReviews(cachedProduct.id, starFilter ?? null, !!photosOnly),
     user ? db.review.findUnique({ where: { productId_userId: { productId: cachedProduct.id, userId: user.id } } }) : null,
     getRelatedProducts(cachedProduct.id, cachedProduct.categoryId, cachedProduct.category.parentId),
     user ? hasBought(user.id, cachedProduct.id) : false,
+    getBoughtTogether(cachedProduct.id),
   ]);
   const product = { ...cachedProduct, stock };
+  const { related, together } = withLiveStock(
+    await liveStocks([...cachedRelated, ...cachedTogether].map((p) => p.id)),
+    cachedRelated,
+    cachedTogether,
+  );
 
   const totalReviews = product.ratingCount;
   const specs = [
@@ -245,10 +256,12 @@ export default async function ProductPage({ params, searchParams }: Props) {
         </div>
       </section>
 
+      <ProductRail title="Frequently bought together" products={together} className="px-4 md:px-0 mt-14" />
+
       {related.length > 0 && (
         <section className="px-4 md:px-0 mt-14">
           <div className="flex items-baseline justify-between">
-            <h2 className="font-display text-2xl font-bold">You may also like</h2>
+            <h2 className="font-display text-2xl font-bold">Similar products</h2>
             <Link href={`/products?category=${(product.category.parent ?? product.category).slug}`} className="text-sm text-brand font-medium">See all</Link>
           </div>
           <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
@@ -258,6 +271,11 @@ export default async function ProductPage({ params, searchParams }: Props) {
           </div>
         </section>
       )}
+
+      <Suspense fallback={null}>
+        <RecentlyViewed exceptProductId={product.id} className="px-4 md:px-0 mt-14" />
+      </Suspense>
+      <ViewLog slug={product.slug} />
     </div>
   );
 }

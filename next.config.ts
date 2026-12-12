@@ -4,6 +4,8 @@ import { STATIC_SECURITY_HEADERS } from "./src/lib/csp";
 import { isProduction } from "./src/lib/app-env";
 
 const nextConfig: NextConfig = {
+  // Docker (docs/context/docker.md): a self-contained server in .next/standalone. Off for Vercel and local builds.
+  ...(process.env.DOCKER_BUILD === "1" ? { output: "standalone" as const } : {}),
   // The E2E tests run their own server next to your dev server; a separate build folder keeps them apart.
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   experimental: {

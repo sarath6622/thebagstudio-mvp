@@ -101,6 +101,55 @@ model AuditLog {
   @@index([actorId, at])
 }
 
+/// One search on the shop (D-084): what was searched, how many products it found (worked out by the server,
+/// never taken from the browser), and which product was opened from it. Feeds popular/trending searches and
+/// the admin search report. Rows older than 90 days are deleted by the daily cron.
+model SearchEvent {
+  id               String   @id @default(cuid())
+  query            String // normalised (lib/search-text normalizeText); searches with long digit runs aren't logged
+  results          Int // products found; 0 = the search found nothing
+  corrected        String? // what was searched instead after a spelling fix
+  source           String // results (results page) | suggest (picked a product from the suggestions)
+  visitorId        String // random id from the tbs_vid cookie: counts people, not refreshes
+  network          String // keyed hash of the visitor's IP network (/24, /64): one network can't fake popularity
+  userId           String? // signed-in customer; no relation on purpose (rows are pruned, not kept with the account)
+  clickedProductId String? // product opened from this search
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([visitorId, query, createdAt])
+  @@index([userId, createdAt]) // recent searches of a signed-in customer (D-085)
+}
+
+/// A visitor looked at a product (D-085): one row per device, person (or guest) and product, for "Recently viewed" and gentle
+/// personal ranking. Sent by the browser from the product page (prefetches don't count). Customers can clear it
+/// (account page / "Clear" on the home row); rows not seen for 90 days are deleted by the daily cron.
+model ProductView {
+  id           String   @id // hash of (visitorId, userId, productId), lib/history.ts viewKey: a guest and a customer on one phone get separate rows
+  visitorId    String // random id from the tbs_vid cookie
+  userId       String? // signed-in customer; no relation on purpose (like SearchEvent)
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  views        Int      @default(1)
+  lastViewedAt DateTime @default(now())
+
+  @@index([visitorId, productId])
+  @@index([productId]) // foreign key (D-079): deleting a product cascades here
+  @@index([userId, lastViewedAt])
+  @@index([lastViewedAt])
+}
+
+/// Search words the shop manages in the admin (D-084).
+model SearchTerm {
+  id        String   @id @default(cuid())
+  kind      String // pinned (always offered as a popular search) | hidden (never suggested) | synonym
+  term      String // normalised
+  value     String? // synonym only: the words it should also match, space-separated
+  createdAt DateTime @default(now())
+
+  @@unique([kind, term])
+}
+
 /// Fixed-window counters for rate limits (D-062): one row per (limit, who, window), e.g.
 /// "otp-send:ip:1.2.3.4:4821" → 3. Incremented atomically; rows past `resetAt` are pruned daily.
 model RateLimit {
@@ -164,6 +213,7 @@ model Product {
   reviews     Review[]
   cartItems   CartItem[]
   orderItems  OrderItem[]
+  views       ProductView[]
 
   @@index([categoryId, active])
   @@index([price])

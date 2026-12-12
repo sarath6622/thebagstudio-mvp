@@ -3,6 +3,8 @@ import { expireStaleOrders } from "@/lib/order-expiry";
 import { isCronRequest } from "@/lib/cron-auth";
 import { pruneSessions } from "@/lib/auth";
 import { pruneRateLimits } from "@/lib/rate-limit";
+import { pruneSearchEvents } from "@/lib/search-log";
+import { pruneProductViews } from "@/lib/history";
 import { pruneOtpCodes } from "@/lib/otp";
 
 export const dynamic = "force-dynamic";
@@ -23,5 +25,7 @@ export async function GET(req: Request) {
   const sessionsPruned = await pruneSessions();
   const otpCodesPruned = await pruneOtpCodes();
   const rateLimitsPruned = await pruneRateLimits();
-  return NextResponse.json({ expired, sessionsPruned, otpCodesPruned, rateLimitsPruned });
+  const searchesPruned = await pruneSearchEvents(); // search log is kept 90 days (D-084)
+  const viewsPruned = await pruneProductViews(); // recently viewed, 90 days (D-085)
+  return NextResponse.json({ expired, sessionsPruned, otpCodesPruned, rateLimitsPruned, searchesPruned, viewsPruned });
 }
