@@ -3,7 +3,7 @@ import { historyOwner, recentlyViewed } from "@/lib/history";
 import { ProductRail } from "@/components/ProductRail";
 
 /**
- * "Recently viewed" (D-081): the shopper's own products, read live (never from the shared data cache). Render
+ * "Recently viewed" (D-084): the shopper's own products, read live (never from the shared data cache). Render
  * it inside <Suspense> so the rest of the page doesn't wait for it. Shows nothing for a first visit.
  */
 export async function RecentlyViewed({ exceptProductId, className }: { exceptProductId?: string; className?: string }) {

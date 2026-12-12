@@ -57,4 +57,5 @@ export const AUDIT_AREAS: Record<string, string> = {
   export: "Exports",
   admin: "Admins",
   auth: "Admin sign-in",
+  customer: "Customer accounts",
 };

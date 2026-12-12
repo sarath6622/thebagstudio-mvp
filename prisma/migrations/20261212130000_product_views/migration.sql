@@ -11,13 +11,16 @@ CREATE TABLE "ProductView" (
 );
 
 -- CreateIndex
+CREATE INDEX "ProductView_visitorId_productId_idx" ON "ProductView"("visitorId", "productId");
+
+-- CreateIndex
+CREATE INDEX "ProductView_productId_idx" ON "ProductView"("productId");
+
+-- CreateIndex
 CREATE INDEX "ProductView_userId_lastViewedAt_idx" ON "ProductView"("userId", "lastViewedAt");
 
 -- CreateIndex
 CREATE INDEX "ProductView_lastViewedAt_idx" ON "ProductView"("lastViewedAt");
-
--- CreateIndex
-CREATE UNIQUE INDEX "ProductView_visitorId_productId_key" ON "ProductView"("visitorId", "productId");
 
 -- CreateIndex
 CREATE INDEX "SearchEvent_userId_createdAt_idx" ON "SearchEvent"("userId", "createdAt");

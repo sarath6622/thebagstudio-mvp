@@ -55,6 +55,11 @@ describe("isHidden", () => {
 describe("what is logged", () => {
   it("skips phone numbers, PIN codes and one-letter searches", () => {
     expect(isLoggableQuery("9876543210")).toBe(false);
+    expect(isLoggableQuery("98 7654 3210")).toBe(false); // phone in groups (review on PR #7)
+    expect(isLoggableQuery("9876 543 210")).toBe(false); // "9876-543-210" after normalising
+    expect(isLoggableQuery("+91 98765 43210")).toBe(false);
+    expect(isLoggableQuery("688 004")).toBe(false);
+    expect(isLoggableQuery("1000 ml bottle")).toBe(true);
     expect(isLoggableQuery("688004")).toBe(false);
     expect(isLoggableQuery("a")).toBe(false);
     expect(isLoggableQuery("bottle 750ml")).toBe(true);

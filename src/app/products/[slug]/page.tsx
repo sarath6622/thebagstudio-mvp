@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BadgeCheck, Banknote, Camera, ChevronRight, RotateCcw, Truck } from "lucide-react";
 import { db } from "@/lib/db";
-import { getBoughtTogether, getProductBySlug, getProductReviews, getRelatedProducts, liveStock } from "@/lib/storefront";
+import { getBoughtTogether, getProductBySlug, getProductReviews, getRelatedProducts, liveStock, liveStocks, withLiveStock } from "@/lib/storefront";
 import { getUser } from "@/lib/auth";
 import { Gallery } from "@/components/Gallery";
 import { AddToCart } from "@/components/AddToCart";
@@ -25,7 +25,7 @@ const REVIEWS_SHOWN = 6;
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ stars?: string; photos?: string; all?: string }> };
 
 // Product, reviews, similar and bought-together items come from the data cache (D-078); stock, "my review",
-// "bought it" and recently viewed are live (D-081).
+// "bought it" and recently viewed are live (D-084).
 const load = (slug: string) => getProductBySlug(slug);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -42,7 +42,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const s = Number(stars);
   const starFilter = Number.isInteger(s) && s >= 1 && s <= 5 ? s : undefined;
 
-  const [stock, { reviews, counts, photos: allPhotos }, myReview, related, bought, together] = await Promise.all([
+  const [stock, { reviews, counts, photos: allPhotos }, myReview, cachedRelated, bought, cachedTogether] = await Promise.all([
     liveStock(cachedProduct.id),
     getProductReviews(cachedProduct.id, starFilter ?? null, !!photosOnly),
     user ? db.review.findUnique({ where: { productId_userId: { productId: cachedProduct.id, userId: user.id } } }) : null,
@@ -51,6 +51,11 @@ export default async function ProductPage({ params, searchParams }: Props) {
     getBoughtTogether(cachedProduct.id),
   ]);
   const product = { ...cachedProduct, stock };
+  const { related, together } = withLiveStock(
+    await liveStocks([...cachedRelated, ...cachedTogether].map((p) => p.id)),
+    cachedRelated,
+    cachedTogether,
+  );
 
   const totalReviews = product.ratingCount;
   const specs = [

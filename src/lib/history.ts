@@ -1,23 +1,24 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { createHash } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { getUser } from "./auth";
 import { readVisitorId } from "./visitor";
 import { REVENUE_STATUSES } from "./utils";
+import { policy } from "@/data/business";
 import { BOUGHT_WEIGHT, VIEW_WEIGHT_CAP, buildAffinity, type Affinity, type Signal } from "./recommend";
 
 /**
- * A shopper's own history (D-081): recent searches (from the search log), recently viewed products
+ * A shopper's own history (D-084): recent searches (from the search log), recently viewed products
  * (ProductView) and the taste profile used for gentle personal ranking.
  *
  * Whose rows: a guest sees what this device did while signed out (visitor cookie, userId null); a signed-in
  * customer also sees what they did on other devices (userId). So after someone signs out on a shared phone,
  * the next guest doesn't see their history. Nothing here is cached or shown to anyone else; admins only see
- * search counts (D-080). History older than HISTORY_DAYS is ignored, and deleted by the daily cron.
+ * search counts (D-083). History older than HISTORY_DAYS is ignored, and deleted by the daily cron.
  */
 
-export const HISTORY_DAYS = 90;
+export const HISTORY_DAYS = policy.retention.historyDays; // one number for the privacy notice and the clean-up
 const since = () => new Date(Date.now() - HISTORY_DAYS * 86_400_000);
 
 export type Owner = { userId: string | null; visitorId: string | null };
@@ -37,14 +38,22 @@ function whose(o: Owner): { OR: { userId: string | null; visitorId?: string }[] 
 
 // ── Recording ─────────────────────────────────────────────────────────────────
 
+/**
+ * One row per device, person and product. The person is part of the key so that on a shared phone a guest's
+ * views never land on the row of the customer who signed in there before (and the other way round).
+ */
+export const viewKey = (visitorId: string, userId: string | null, productId: string) =>
+  createHash("sha256").update(`${visitorId}|${userId ?? ""}|${productId}`).digest("base64url").slice(0, 32);
+
 /** A product page was shown (sent by the browser, so link prefetches don't count). */
 export async function recordView(slug: string, visitorId: string, userId: string | null) {
   const product = await db.product.findUnique({ where: { slug }, select: { id: true, active: true } });
   if (!product?.active) return;
+  const id = viewKey(visitorId, userId, product.id);
   await db.productView.upsert({
-    where: { visitorId_productId: { visitorId, productId: product.id } },
-    create: { visitorId, userId, productId: product.id },
-    update: { views: { increment: 1 }, lastViewedAt: new Date(), ...(userId ? { userId } : {}) },
+    where: { id },
+    create: { id, visitorId, userId, productId: product.id },
+    update: { views: { increment: 1 }, lastViewedAt: new Date() },
   });
 }
 
@@ -119,17 +128,28 @@ export async function historyCounts(o: Owner) {
 // ── Clearing ──────────────────────────────────────────────────────────────────
 
 /**
+ * Cut the link between searches and a person: no user, and a fresh random visitor id per row (no cookie has
+ * one, and no two rows share one, so a cleared history can't be pieced back together). The rows stay for the
+ * shop's counts. Used by "Clear" / × (forgetSearches) and by "Delete my account" (lib/my-data.ts, in its
+ * transaction: pass the transaction client).
+ */
+export async function anonymiseSearches(client: Pick<Prisma.TransactionClient, "$executeRaw">, o: Owner, query?: string) {
+  const conds: Prisma.Sql[] = [];
+  if (o.userId) conds.push(Prisma.sql`"userId" = ${o.userId}`);
+  if (o.visitorId) conds.push(Prisma.sql`("visitorId" = ${o.visitorId} AND "userId" IS NULL)`);
+  if (!conds.length) return 0;
+  return client.$executeRaw`
+    UPDATE "SearchEvent" SET "userId" = NULL, "visitorId" = 'forgotten-' || gen_random_uuid()::text
+    WHERE (${Prisma.join(conds, " OR ")}) ${query ? Prisma.sql`AND "query" = ${query}` : Prisma.empty}`;
+}
+
+/**
  * Forget the owner's searches (one, or all). The rows stay in the search log for the shop's counts, but
- * lose every link to the person: no user, and a fresh random visitor id that no cookie has.
+ * lose every link to the person: no user, and a fresh random visitor id per row that no cookie has, so the
+ * forgotten rows can't be grouped back together either.
  */
 export async function forgetSearches(o: Owner, query?: string) {
-  const w = whose(o);
-  if (!w) return 0;
-  const res = await db.searchEvent.updateMany({
-    where: { ...w, ...(query ? { query } : {}) },
-    data: { userId: null, visitorId: `forgotten-${randomBytes(12).toString("base64url")}` },
-  });
-  return res.count;
+  return anonymiseSearches(db, o, query);
 }
 
 /** Delete the owner's recently viewed products. */

@@ -57,7 +57,7 @@ async function categoryIds(slug: string) {
 
 /**
  * Base scope = search + category; facets are computed from this so options don't vanish as you filter.
- * The search itself runs first (lib/search.ts, D-079) and arrives here as the ids it matched.
+ * The search itself runs first (lib/search.ts, D-082) and arrives here as the ids it matched.
  */
 function baseWhere(catIds?: string[], matchedIds?: string[]): Prisma.ProductWhereInput {
   const where: Prisma.ProductWhereInput = { active: true };
@@ -72,7 +72,7 @@ export type SearchInfo = { corrected: string | null; relaxed: boolean };
 /**
  * One page of products for parsed filters, with facets. Store pages call it through browseProducts
  * (lib/storefront.ts), which caches it. `affinity` (the shopper's taste, lib/history.ts) gently reorders a
- * search sorted by best match (D-081); it is ignored otherwise, so cached pages never depend on who's looking.
+ * search sorted by best match (D-084); it is ignored otherwise, so cached pages never depend on who's looking.
  */
 export async function queryProducts(f: Filters, affinity: Affinity | null = null) {
   const [catIds, match] = await Promise.all([categoryIds(f.category), f.q ? matchProducts(f.q, { correct: !f.exact }) : null]);
@@ -107,7 +107,7 @@ export async function queryProducts(f: Filters, affinity: Affinity | null = null
 
   const include = { images: { orderBy: { sortOrder: "asc" }, take: 1 }, category: true } satisfies Prisma.ProductInclude;
 
-  // A search sorted by relevance is ordered by its scores, "Bestselling" by units sold (D-080); everything
+  // A search sorted by relevance is ordered by its scores, "Bestselling" by units sold (D-083); everything
   // else by the columns above.
   const page = async () => {
     const ranking = scores && f.sort === "relevance" ? scores : f.sort === "bestselling" ? await getSales() : null;

@@ -5,7 +5,7 @@ import { ipNetwork } from "./client-ip";
 import { REVENUE_STATUSES } from "./utils";
 
 /**
- * Popularity for search (D-080): popular and trending searches from the search log, bestsellers from paid
+ * Popularity for search (D-083): popular and trending searches from the search log, bestsellers from paid
  * orders, and the words the shop manages in the admin (pinned / hidden / synonyms). Everything is computed
  * from the raw rows and cached per server instance for a few minutes: at this shop's size that's cheaper and
  * simpler than summary tables kept up to date by a cron job.
@@ -21,8 +21,13 @@ const TRENDING_DAYS = 7;
 const POPULAR_TTL_MS = 10 * 60_000;
 const TERMS_TTL_MS = 2 * 60_000;
 
-/** Search text that is never stored: long digit runs are phone numbers, PIN codes or order numbers. */
-export const isLoggableQuery = (normalized: string) => normalized.length >= 2 && !/\d{5,}/.test(normalized);
+/**
+ * Search text that is never stored: 5+ digits in a row are phone numbers, PIN codes or order numbers, also when
+ * written in groups ("98 7654 3210", "9876-543-210": normalising turns - and . into spaces), so separators
+ * between digits are ignored. Sizes stay searchable: "1000 ml", "bottle 750ml", "trailhead 30".
+ */
+export const isLoggableQuery = (normalized: string) =>
+  normalized.length >= 2 && !/\d{5,}/.test(normalized.replace(/(?<=\d)[\s./-]+(?=\d)/g, ""));
 
 /** A keyed hash of the visitor's network: lets the log count networks without storing anyone's IP address. */
 export function networkKey(ip: string | null) {

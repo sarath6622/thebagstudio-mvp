@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomInt } from "crypto";
 import { db } from "./db";
+import { policy } from "@/data/business";
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
 export const OTP_MAX_ATTEMPTS = 5;
@@ -53,4 +54,10 @@ export async function verifyOtp(phone: string, code: string, opts: { allowAdminP
   }
   await db.otpCode.update({ where: { id: otp.id }, data: { consumed: true } });
   return { ok: true as const };
+}
+
+/** Delete login-code records older than `policy.retention.loginRecordDays` (daily cron; D-081). */
+export async function pruneOtpCodes() {
+  const cutoff = new Date(Date.now() - policy.retention.loginRecordDays * 86_400_000);
+  return (await db.otpCode.deleteMany({ where: { createdAt: { lt: cutoff } } })).count;
 }

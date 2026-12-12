@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { assertEnv, checkEnv } from "./env";
+
+// The checks below are about settings; the business details (data/business.ts) count as filled in.
+vi.mock("@/data/business", async (orig) => ({ ...(await orig<object>()), missingBusinessDetails: () => [] }));
 
 const LIVE = {
   APP_ENV: "production",
@@ -22,6 +25,12 @@ const LIVE = {
 };
 
 describe("env checks", () => {
+  it("lists missing business details (legal name, address, grievance officer…) before launch", () => {
+    const { errors, launch } = checkEnv(LIVE, ["legal name", "registered address"]);
+    expect(errors).toEqual([]);
+    expect(launch).toEqual([expect.stringMatching(/business details.*legal name, registered address/)]);
+  });
+
   it("a report-only CSP is a launch item", () => {
     expect(checkEnv({ ...LIVE, CSP_ENFORCE: "" }).launch.join("\n")).toMatch(/CSP_ENFORCE/);
   });

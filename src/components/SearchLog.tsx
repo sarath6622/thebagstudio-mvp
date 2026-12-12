@@ -4,26 +4,30 @@ import { useEffect, useRef } from "react";
 import { logSearchBeacon } from "./SearchBar";
 
 /**
- * One request per search per page session. React runs effects twice in development and the component
- * remounts on filter changes; without this a first-time visitor (no cookie yet) could be counted twice.
+ * One request per search per 30 minutes in this tab. React runs effects twice in development and the component
+ * remounts on filter changes; without this a first-time visitor (no cookie yet) could be counted twice. After
+ * 30 minutes (the server's own repeat window, lib/search-log.ts) the same search is logged again, so a tab left
+ * open doesn't swallow later searches and clicks.
  */
-const sent = new Map<string, Promise<string | null>>();
+const REPEAT_MS = 30 * 60_000;
+const sent = new Map<string, { at: number; id: Promise<string | null> }>();
 
 function logOnce(q: string, exact: boolean) {
   const key = `${exact ? "=" : "~"}${q}`;
-  let p = sent.get(key);
+  const hit = sent.get(key);
+  let p = hit && Date.now() - hit.at < REPEAT_MS ? hit.id : undefined;
   if (!p) {
     p = fetch("/api/search/log", { method: "POST", body: JSON.stringify({ type: "search", q, exact, source: "results" }) })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { id?: string | null } | null) => d?.id ?? null)
       .catch(() => null);
-    sent.set(key, p);
+    sent.set(key, { at: Date.now(), id: p });
   }
   return p;
 }
 
 /**
- * On the results page (D-080): reports the search once it's shown, then the first product opened from the
+ * On the results page (D-083): reports the search once it's shown, then the first product opened from the
  * results (links inside `[data-search-results]`). Logged from the browser rather than while rendering, so
  * link prefetches and server re-renders never count as searches; the server dedupes refreshes.
  */

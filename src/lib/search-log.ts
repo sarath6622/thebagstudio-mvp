@@ -3,9 +3,10 @@ import { db } from "./db";
 import { matchProducts } from "./search";
 import { normalizeText } from "./search-text";
 import { isLoggableQuery, networkKey } from "./search-popularity";
+import { policy } from "@/data/business";
 
 /**
- * Writing the search log (D-080). The browser only says "I searched X" / "I opened product Y from that
+ * Writing the search log (D-083). The browser only says "I searched X" / "I opened product Y from that
  * search"; how many products X finds is worked out here, so a script can't make a search look successful.
  * The same visitor repeating a search within 30 minutes (refresh, filters, back button) is one search.
  */
@@ -64,8 +65,8 @@ export async function logSearchClick(id: string, slug: string, visitorId: string
   await db.searchEvent.updateMany({ where: { id, visitorId, clickedProductId: null }, data: { clickedProductId: productId } });
 }
 
-/** Daily cron: raw searches are kept 90 days. */
+/** Daily cron: raw searches are kept policy.retention.historyDays (90). */
 export async function pruneSearchEvents() {
-  const res = await db.searchEvent.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 90 * 86_400_000) } } });
+  const res = await db.searchEvent.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - policy.retention.historyDays * 86_400_000) } } });
   return res.count;
 }

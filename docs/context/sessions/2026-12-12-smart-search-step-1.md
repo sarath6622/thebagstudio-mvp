@@ -1,6 +1,8 @@
 # 2026-12-12 · Smart search, step 1 (v0.16.0, branch `feature/smart-search`)
 
-> **Renumbered at merge:** this branch was merged with `origin/main` (v0.16.0–v0.21.0 there: P2.9–P4.1). Step 1 shipped as **v0.22.0 / D-079**, step 2 as **v0.23.0 / D-080**; older numbers below were the branch's. `searchProducts(sp)` is now `queryProducts(parseFilters(sp))`, searches skip the store cache, and the home Bestsellers rail is built inside the cached `getHomeProducts`.
+> **Renumbered again (second merge, after `main` reached v0.22.0 / D-081):** step 1 = **v0.23.0 / D-082**, step 2 = **v0.24.0 / D-083**, step 3 = **v0.25.0 / D-084**, Docker = **D-085**. Numbers further down are from before.
+>
+> **Renumbered at merge:** this branch was merged with `origin/main` (v0.16.0–v0.21.0 there: P2.9–P4.1). Step 1 shipped as **v0.22.0 / D-082**, step 2 as **v0.23.0 / D-083**; older numbers below were the branch's. `searchProducts(sp)` is now `queryProducts(parseFilters(sp))`, searches skip the store cache, and the home Bestsellers rail is built inside the cached `getHomeProducts`.
 
 ## Asked
 - Set up the project on a fresh clone (done: `npm install`, `.env` from the example with a new `AUTH_SECRET`, `npm run db:local`, `prisma migrate deploy`, seed). `npm run db:seed` failed on a fresh clone because `tsx` doesn't read `.env`; fixed later in the session: the script runs `tsx --env-file-if-exists=.env` (a `DATABASE_URL` set in the shell still wins, so seeding production the documented way is unchanged).
@@ -12,7 +14,7 @@
 - Not public: Amazon's or Flipkart's ranking formulas.
 
 ## Plan (4 steps)
-1. **Better search** — done here (D-079).
+1. **Better search** — done here (D-082).
 2. **Popularity:** `SearchEvent` (normalised query, user/anon id, result count, clicked product, time), `PopularQuery` and `ProductStats` rebuilt by cron; popular/trending searches (min distinct users, only queries with results, blocklist), real bestsellers from PAID/SHIPPED/DELIVERED orders (excluding `TBS-D` demo orders; the home "Bestsellers" rail shows `featured` today), popular per category, admin search report (top / no-result / no-click searches), admin-editable synonyms and pinned "popular searches" for the cold start. New admin actions must call `audit()`.
 3. **Personal:** recent searches (device-only for guests, account for logged-in), `ProductView` + recently viewed, gentle re-ranking by category/colour affinity, frequently bought together (co-purchase counts with a popularity correction, shop-picked pairs until there's data), similar products (category, attributes, ±30% price, in stock). DPDP Act: say so, let customers clear history, ~90-day retention, admins see aggregates only.
 4. **Only if needed:** indexed search column or Meilisearch/Typesense behind `lib/search.ts`; learning to rank; embeddings (`pgvector` is available locally).
@@ -25,7 +27,7 @@
 - `app/api/search/suggest/route.ts`: public JSON, cached, rate-limited.
 - `components/SearchBar.tsx`: `useSearchBox` + `SuggestionList` (combobox) for desktop and phone.
 - Results page: "Showing results for … / Search instead for …", "match some of the words" note, search-specific empty state; sort label "Best match" while searching; the search chip also clears `exact`.
-- Release 0.16.0, D-079, architecture, CLAUDE.md.
+- Release 0.16.0, D-082, architecture, CLAUDE.md.
 
 ## Verified
 - `tsc`, lint, unit tests (see below).
@@ -41,7 +43,7 @@
 
 ---
 
-# Step 2 · Popularity (v0.17.0, same branch, D-080)
+# Step 2 · Popularity (v0.17.0, same branch, D-083)
 
 ## Asked
 - "now proceed with the second step". Step 1 was committed as `248fd67` (author hazeena <hazeena545@gmail.com>, set for this repo only).
@@ -54,7 +56,7 @@
 - "Bestselling" sort (`catalog.ts`, `SortSelect`); home Bestsellers rail from sales.
 - Admin: `/admin/search`, `actions/search.ts`, `components/admin/SearchTerms.tsx`, sidebar link, audit area "Search words".
 - Cron: search rows pruned after 90 days. `db:demo`: 60 days of tagged searches incl. a "weekender bag" trend.
-- Release 0.17.0, D-080, architecture, CLAUDE.md.
+- Release 0.17.0, D-083, architecture, CLAUDE.md.
 
 ## Notes
 - After the migration the user's running `npm run dev` kept the old Prisma client (cached on `globalThis` in dev) and search requests returned 500 until it was restarted. After any schema change: restart the dev server.
@@ -70,7 +72,7 @@
 
 ---
 
-# Merge with origin/main + Step 3 · Personal (v0.24.0, D-081)
+# Merge with origin/main + Step 3 · Personal (v0.24.0, D-084)
 
 ## Asked
 - Git: "yes go ahead with steps 1-3" → Step 2 committed (`32d7ff5`), backup branch `backup/smart-search-before-merge`, `git merge origin/main` stopped on 9 conflicts, shown to the user; "yes go ahead and resolve them" → resolved (see the note at the top), `npm run ci` green (needed `npx playwright install chromium` once), committed as `7bdd60f` ("yes commit the merge"). Nothing pushed: pushing needs `sarath6622` to add the user as a collaborator.
@@ -84,7 +86,7 @@
 - `ViewLog`, `RecentlyViewed`, `ProductRail` (moved out of the home page). Home: Recently viewed under the categories. Product page: Frequently bought together, Similar products (was "You may also like"), Recently viewed.
 - `catalog.ts` `queryProducts(f, affinity)`; `storefront.ts` `browseProducts(f, affinity)`, `getRelatedProducts` → similarity ranking, `getBoughtTogether`.
 - Account: "Search & browsing history" with counts and Clear. Cron prunes views.
-- Release 0.24.0, D-081, architecture, CLAUDE.md.
+- Release 0.24.0, D-084, architecture, CLAUDE.md.
 
 ## Verified
 - tsc, lint, unit + DB tests.
@@ -102,4 +104,27 @@
 ## Afterwards
 - Step 4 skipped at the user's request (search is instant at this size; options stay in the plan above).
 - `db:seed` fixed (see Asked, step 1). Checked: reads `.env`; shell variables win; no `.env` → no error; full seed run against a throwaway database.
-- Docker setup built ("go ahead with the docker setup"; D-082, guide `docs/context/docker.md`): `Dockerfile` (tools + runner), `compose.yaml` (db, migrate, app), `.env.docker.example` (+ local `.env.docker` with a random AUTH_SECRET, gitignored), `.dockerignore`, standalone output behind `DOCKER_BUILD=1`, `.gitignore` exception for the example. Verified with Docker 29 / Compose v5: images build (app 572 MB), migrations apply, seed, `/api/health` healthy, sign-in on http://localhost works, recently viewed works, uploads volume writable by `node`, data survives `down`/`up`. Containers left stopped (port 3000 free for `npm run dev`).
+- Docker setup built ("go ahead with the docker setup"; D-085, guide `docs/context/docker.md`): `Dockerfile` (tools + runner), `compose.yaml` (db, migrate, app), `.env.docker.example` (+ local `.env.docker` with a random AUTH_SECRET, gitignored), `.dockerignore`, standalone output behind `DOCKER_BUILD=1`, `.gitignore` exception for the example. Verified with Docker 29 / Compose v5: images build (app 572 MB), migrations apply, seed, `/api/health` healthy, sign-in on http://localhost works, recently viewed works, uploads volume writable by `node`, data survives `down`/`up`. Containers left stopped (port 3000 free for `npm run dev`).
+
+# Second merge (main → v0.22.0) for PR #7
+
+## Asked
+- PR #7 (https://github.com/sarath6622/thebagstudio-mvp/pull/7, from `hazeenababu369:feature/smart-search`) showed conflicts: `main` gained v0.21.1 (P4.2: pg driver adapter, FK indexes, D-079) and v0.22.0 (P5.1: policy pages, consent at login, download/delete my data, D-081). "yes go ahead" with the plan.
+
+## Done
+- Backup `backup/smart-search-before-merge-2` (= `7c37655`), merged `origin/main`; 7 conflicts resolved (account page keeps both sections, cron prunes both, releases/decisions/CLAUDE.md renumbered: ours v0.23–0.25, D-082–D-085).
+- **Owner's lock file failed `npm ci` on npm 11.17** (3 missing `@emnapi/*` entries, not caused by us). Fixed by adding only those 3 entries (+33 lines); npm 11's flag reformatting left out.
+- Joined our history to P5.1: export, deletion, privacy notice rows + retention, `POLICY_VERSION` 2026-12-12.2, `policy.retention.historyDays`. 2 new DB tests.
+- Migrations renamed to run after main's; `product_views` regenerated with `@@index([productId])` (D-079); drift exit 0 on a replayed throwaway DB.
+- **Local DB fix** (for anyone who ran the branch before): `UPDATE "_prisma_migrations" SET migration_name='20261212120000_search_events' WHERE migration_name='20261212010000_search_events'; DELETE FROM "_prisma_migrations" WHERE migration_name='20261212020000_product_views'; DROP TABLE "ProductView"; DROP INDEX "SearchEvent_userId_createdAt_idx";` then `prisma migrate deploy`. (First attempt: `prisma db execute` without `--url` did nothing, so deploy tried `search_events` again and failed with 0 steps; the failed row was deleted and the fix rerun.) Test DBs `tbs-test`/`tbs-e2e` removed so the scripts recreate them.
+
+## Owner's review on PR #7 (8 comments)
+1. Version/decision clash → the merge above (merge, not rebase: no force-push).
+2. Download/delete missed our tables → fixed above.
+3. Shared phone: a guest's view bumped the signed-out customer's row → `ProductView.id` = `viewKey(visitor, user, product)` hash, `@@unique` replaced by `@@index([visitorId, productId])`; test with the owner's example.
+4. Privacy notice / `POLICY_VERSION` → fixed above.
+5. Phone numbers with separators were logged ("98 7654 3210") → `isLoggableQuery` ignores spaces/dots/dashes/slashes between digits; tests.
+6. `SearchLog`'s `sent` map never expired → entries last 30 min (the server's repeat window).
+7. Forgotten searches shared one random id → `anonymiseSearches` gives each row its own; test.
+8. Cached bought-together/similar could show sold-out items → live stock on the product page (`withLiveStock`); test.
+- `product_views` migration edited (plain index instead of the unique one); drift 0 on a replayed DB. Local DB: the views table was empty, so its migration row was deleted, `ProductView` and `SearchEvent_userId_createdAt_idx` dropped, and `migrate deploy` reran it (anyone else who ran the branch: same three statements).

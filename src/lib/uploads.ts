@@ -1,8 +1,8 @@
 import "server-only";
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir, unlink, writeFile } from "fs/promises";
 import path from "path";
 import { randomBytes } from "crypto";
-import { put } from "@vercel/blob";
+import { del, put } from "@vercel/blob";
 import { processImage, UploadError as UploadErrorClass } from "./image-process";
 import { log } from "./log";
 
@@ -48,4 +48,31 @@ export function uploadErrorMessage(e: unknown): string {
   if (e instanceof UploadErrorClass) return e.message;
   log.error("uploads", "saving photos failed", {}, e);
   return "Photos couldn't be saved just now. Try again.";
+}
+
+const OUR_DISK_FILE = /^\/uploads\/([a-f0-9]{32}\.webp)$/;
+const isOurBlob = (u: string) => {
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" && url.hostname.endsWith(".public.blob.vercel-storage.com") && url.pathname.startsWith("/uploads/");
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Deletes photos this shop stored (a deleted account's review photos, P5.1). Anything else (seed images, other
+ * hosts) is left alone. Best effort: a failure is logged, never thrown, because the database change already happened.
+ */
+export async function deleteImages(urls: string[]): Promise<number> {
+  const blobs = urls.filter(isOurBlob);
+  const files = urls.map((u) => OUR_DISK_FILE.exec(u)?.[1]).filter((f): f is string => !!f);
+  try {
+    if (blobs.length && process.env.BLOB_READ_WRITE_TOKEN) await del(blobs);
+    await Promise.all(files.map((f) => unlink(path.join(UPLOAD_DIR, f)).catch(() => {})));
+    return blobs.length + files.length;
+  } catch (e) {
+    log.error("uploads", "deleting photos failed", { count: blobs.length + files.length }, e);
+    return 0;
+  }
 }

@@ -12,7 +12,7 @@ import { SEARCH_TERM_KINDS } from "@/lib/search-popularity";
 import type { FormState } from "./admin";
 
 /**
- * The shop's search words (D-080), managed on /admin/search: pinned searches (offered as popular until real
+ * The shop's search words (D-083), managed on /admin/search: pinned searches (offered as popular until real
  * ones take over), hidden searches (never suggested, e.g. an offensive word someone typed a lot) and synonyms.
  * Any admin may change them; each change is in the activity log.
  */

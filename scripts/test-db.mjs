@@ -16,8 +16,9 @@ if (!url) {
     process.exit(1);
   }
 }
-// prisma dev (PGlite) takes one connection at a time and can't keep prepared statements: the app client
-// gets pgbouncer mode; migrations use the plain URL (DATABASE_URL_UNPOOLED is the schema's directUrl).
+// prisma dev (PGlite) takes one connection at a time: connection_limit=1 gives the app a one-connection pool
+// (lib/db-config.ts); pgbouncer=true is for scripts still on Prisma's own engine (no prepared statements).
+// Migrations use the plain URL (DATABASE_URL_UNPOOLED is the schema's directUrl).
 const local = !process.env.TEST_DATABASE_URL;
 const appUrl = local ? url + (url.includes("?") ? "&" : "?") + "connection_limit=1&pgbouncer=true" : url;
 const host = new URL(url).hostname;

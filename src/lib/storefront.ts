@@ -80,7 +80,7 @@ export const getHomeProducts = cached(
       db.product.findMany({ where: { active: true }, include: firstImage, orderBy: { createdAt: "desc" }, take: 8 }),
       getSales(),
     ]);
-    // Bestsellers = most units sold in paid orders (D-080); topped up with featured products while the shop
+    // Bestsellers = most units sold in paid orders (D-083); topped up with featured products while the shop
     // has too few sales to fill the row.
     const topIds = [...sales].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 16);
     const sold = topIds.length ? await db.product.findMany({ where: { id: { in: topIds }, active: true }, include: firstImage }) : [];
@@ -141,6 +141,27 @@ export async function liveStock(productId: string) {
   return (await db.product.findUnique({ where: { id: productId }, select: { stock: true } }))?.stock ?? 0;
 }
 
+/** Live stock of several products in one query (product page rails, whose lists are cached). Missing ids → 0. */
+export async function liveStocks(ids: string[]): Promise<Map<string, number>> {
+  if (!ids.length) return new Map();
+  const rows = await db.product.findMany({ where: { id: { in: ids }, active: true }, select: { id: true, stock: true } });
+  return new Map(rows.map((r) => [r.id, r.stock]));
+}
+
+/**
+ * The product page's two rails with live stock (review on PR #7: the lists are cached for up to an hour, so an
+ * item could sell out after it was picked). Bought-together drops anything now sold out and keeps 3; similar
+ * products keep sold-out items (marked "Out of stock" on their cards) but list in-stock ones first.
+ */
+export function withLiveStock<T extends { id: string; stock: number }>(stocks: Map<string, number>, related: T[], together: T[]) {
+  const live = (p: T) => ({ ...p, stock: stocks.get(p.id) ?? 0 });
+  const rel = related.map(live);
+  return {
+    related: [...rel.filter((p) => p.stock > 0), ...rel.filter((p) => p.stock <= 0)],
+    together: together.map(live).filter((p) => p.stock > 0).slice(0, 3),
+  };
+}
+
 /** A product's visible reviews (filtered by stars / with photos), the star histogram and all review photos. */
 export const getProductReviews = cached(
   "product-reviews",
@@ -167,7 +188,7 @@ export const getProductReviews = cached(
 );
 
 /**
- * "Similar products" (D-081): the same kind of product, a similar price (±30%), the same colour or material,
+ * "Similar products" (D-084): the same kind of product, a similar price (±30%), the same colour or material,
  * in stock first (lib/recommend.ts rankSimilar). Candidates come from the parent category (Bags, Bottles).
  */
 export const getRelatedProducts = cached(
@@ -189,9 +210,11 @@ export const getRelatedProducts = cached(
 );
 
 /**
- * "Frequently bought together" (D-081): products other customers had in the same paid order in the last year,
+ * "Frequently bought together" (D-084): products other customers had in the same paid order in the last year,
  * at least MIN_TOGETHER different customers, corrected for products everyone buys (rankTogether). Shared by
  * everyone and only counts, so it's cached; an hour stale is fine for something that changes this slowly.
+ * Stock is not filtered here (it changes faster than that): up to 6 are returned and the page keeps the first
+ * 3 that are in stock right now (withLiveStock).
  */
 export const getBoughtTogether = cached(
   "together",
@@ -213,8 +236,8 @@ export const getBoughtTogether = cached(
       FROM pairs`;
     const ids = rankTogether(rows, 6);
     if (!ids.length) return [];
-    const products = await db.product.findMany({ where: { id: { in: ids }, active: true, stock: { gt: 0 } }, include: firstImage });
-    return ids.map((id) => products.find((p) => p.id === id)).filter((p) => !!p).slice(0, 3);
+    const products = await db.product.findMany({ where: { id: { in: ids }, active: true }, include: firstImage });
+    return ids.map((id) => products.find((p) => p.id === id)).filter((p) => !!p);
   },
   { tags: [CATALOG_TAG], revalidate: 3600 },
 );
@@ -224,7 +247,7 @@ export const MAX_CACHED_PAGE = 20;
 const browseCached = cached("browse", (f: Filters) => queryProducts(f), { tags: [CATALOG_TAG], revalidate: PRODUCTS_TTL });
 
 export async function browseProducts(f: Filters, affinity: Affinity | null = null) {
-  if (f.q) return queryProducts(f, affinity); // searches may be personal (D-081): never cached
+  if (f.q) return queryProducts(f, affinity); // searches may be personal (D-084): never cached
   if (f.page > MAX_CACHED_PAGE) return queryProducts(f);
   return browseCached(f);
 }

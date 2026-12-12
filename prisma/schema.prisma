@@ -32,6 +32,16 @@ model User {
   totpFailures    Int       @default(0)
   totpLockedUntil DateTime?
   backupCodes     BackupCode[]
+
+  // Privacy notice + terms (P5.1, D-081): the version (data/business.ts POLICY_VERSION) shown at the user's
+  // latest login, and when. Login is the affirmative action; this is the record of it.
+  policyVersion    String?
+  policyAcceptedAt DateTime?
+  /// Set when the customer deleted their account (D-081): name and phone are wiped, phone becomes "deleted:<id>"
+  /// so the number can sign up afresh. The row stays only because orders (kept for tax law) point at it.
+  deletedAt        DateTime?
+
+  @@index([role, createdAt]) // new customers per period (dashboard, reports)
 }
 
 /// One-time codes for an admin who lost their authenticator (D-060). Stored as an HMAC, shown once.
@@ -91,7 +101,7 @@ model AuditLog {
   @@index([actorId, at])
 }
 
-/// One search on the shop (D-080): what was searched, how many products it found (worked out by the server,
+/// One search on the shop (D-083): what was searched, how many products it found (worked out by the server,
 /// never taken from the browser), and which product was opened from it. Feeds popular/trending searches and
 /// the admin search report. Rows older than 90 days are deleted by the daily cron.
 model SearchEvent {
@@ -108,14 +118,14 @@ model SearchEvent {
 
   @@index([createdAt])
   @@index([visitorId, query, createdAt])
-  @@index([userId, createdAt]) // recent searches of a signed-in customer (D-081)
+  @@index([userId, createdAt]) // recent searches of a signed-in customer (D-084)
 }
 
-/// A visitor looked at a product (D-081): one row per visitor and product, for "Recently viewed" and gentle
+/// A visitor looked at a product (D-084): one row per device, person (or guest) and product, for "Recently viewed" and gentle
 /// personal ranking. Sent by the browser from the product page (prefetches don't count). Customers can clear it
 /// (account page / "Clear" on the home row); rows not seen for 90 days are deleted by the daily cron.
 model ProductView {
-  id           String   @id @default(cuid())
+  id           String   @id // hash of (visitorId, userId, productId), lib/history.ts viewKey: a guest and a customer on one phone get separate rows
   visitorId    String // random id from the tbs_vid cookie
   userId       String? // signed-in customer; no relation on purpose (like SearchEvent)
   productId    String
@@ -123,12 +133,13 @@ model ProductView {
   views        Int      @default(1)
   lastViewedAt DateTime @default(now())
 
-  @@unique([visitorId, productId])
+  @@index([visitorId, productId])
+  @@index([productId]) // foreign key (D-079): deleting a product cascades here
   @@index([userId, lastViewedAt])
   @@index([lastViewedAt])
 }
 
-/// Search words the shop manages in the admin (D-080).
+/// Search words the shop manages in the admin (D-083).
 model SearchTerm {
   id        String   @id @default(cuid())
   kind      String // pinned (always offered as a popular search) | hidden (never suggested) | synonym
@@ -210,6 +221,8 @@ model ProductImage {
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   url       String
   sortOrder Int     @default(0)
+
+  @@index([productId, sortOrder]) // every product card loads its first image (D-079)
 }
 
 model Review {
@@ -227,6 +240,8 @@ model Review {
   photos    ReviewPhoto[]
 
   @@unique([productId, userId])
+  @@index([userId]) // removing a customer's data (cascade; P5.1 deletion requests)
+  @@index([createdAt]) // newest first: community page, admin reviews list
 }
 
 model ReviewPhoto {
@@ -234,6 +249,8 @@ model ReviewPhoto {
   reviewId String
   review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   url      String
+
+  @@index([reviewId])
 }
 
 model CartItem {
@@ -258,6 +275,8 @@ model Address {
   city      String
   state     String
   pincode   String
+
+  @@index([userId]) // checkout's saved address
 }
 
 model Order {
@@ -301,6 +320,7 @@ model Order {
   @@index([status, createdAt])
   @@index([createdAt])
   @@index([status, reservedUntil])
+  @@index([userId, createdAt]) // "My orders", a customer's spend in the admin, "has bought" (D-079)
 }
 
 /// Order history shown on the admin order page: status changes, tracking updates, notes.
@@ -326,6 +346,9 @@ model OrderItem {
   price     Int
   quantity  Int
   image     String?
+
+  @@index([orderId]) // an order's items (every order page and list)
+  @@index([productId]) // "has bought" (reviews), can this product be deleted
 }
 
 /// Money ledger (D-052). One row per payment that reached us (or, for COD, is due). Append-only: rows are never

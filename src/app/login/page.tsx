@@ -16,9 +16,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="card p-6 md:p-8">
         <LoginForm next={safeNext} loggedIn={loggedIn} turnstileSiteKey={turnstileSiteKey()} />
       </div>
-      <p className="text-xs text-muted text-center mt-4 px-6">
-        By continuing you agree to The Bag Studio&apos;s Terms of Use and Privacy Notice.
-      </p>
     </div>
   );
 }
