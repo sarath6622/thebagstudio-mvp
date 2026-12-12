@@ -1,5 +1,5 @@
 import "server-only";
-import { istDayStart, istYmd } from "./admin-data";
+import { istDayStart, istYmd } from "./dates";
 import { ipNetwork } from "./client-ip";
 import { hitKey, limitPer, peekKey, waitText } from "./rate-limit";
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "./Logo";
 import { currentVersion } from "@/data/releases";
+import { istYear } from "@/lib/dates";
 
 export function Footer() {
   return (
@@ -16,7 +17,7 @@ export function Footer() {
           <Link href="/orders" className="hover:text-gold-light">My orders</Link>
         </nav>
         <div className="text-right space-y-1">
-          <p>© {new Date().getFullYear()} The Bag Studio</p>
+          <p>© {istYear()} The Bag Studio</p>
           <Link href="/releases" className="hover:text-gold-light">Version {currentVersion} · What&apos;s new</Link>
         </div>
       </div>

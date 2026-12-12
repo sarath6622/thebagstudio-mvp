@@ -16,6 +16,16 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.16.1",
+    date: "2026-12-12",
+    title: "India time everywhere",
+    summary: "Every date and time in the shop now follows India time, also on the live site.",
+    fixed: [
+      "On the live site, a customer's order page and order list could show the wrong time or day (for example an order placed just after midnight showed as the evening before). They now show India time, like the admin",
+      "The year in the footer changes at midnight India time on New Year's Eve, not five and a half hours later",
+    ],
+  },
+  {
     version: "0.16.0",
     date: "2026-12-11",
     title: "Protection against misuse",

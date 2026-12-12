@@ -24,7 +24,7 @@ export default function ReleasesPage() {
               <span className="chip h-7 bg-ink text-cream border-ink font-semibold">v{r.version}</span>
               {i === 0 && <span className="chip h-7 bg-accent/20 border-accent/40">Latest</span>}
               <time className="text-sm text-muted" dateTime={r.date}>
-                {new Date(r.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
+                {new Date(r.date + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
               </time>
             </div>
             <h2 className="font-display text-2xl font-bold mt-2">{r.title}</h2>

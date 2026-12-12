@@ -11,10 +11,9 @@ export async function attributeSuggestions() {
   return { colors: uniq("color"), materials: uniq("material"), capacities: uniq("capacity") };
 }
 
-/** The shop runs on India time: day boundaries are midnight IST. */
-const IST = "+05:30";
-export const istDayStart = (ymd: string) => new Date(`${ymd}T00:00:00${IST}`);
-export const istYmd = (d: Date) => new Date(d.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
+// India-time helpers moved to lib/dates.ts (D-070); re-exported for existing imports.
+export { istDayStart, istYmd, todayIST } from "./dates";
+import { istDayStart } from "./dates";
 const isYmd = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 export type OrderFilters = { q?: string; status?: string; from?: string; to?: string; pay?: string };
@@ -55,4 +54,3 @@ export function listParams<S extends string>(sp: SP, sorts: readonly S[], fallba
   return { page, size, skip: (page - 1) * size, sort, dir };
 }
 
-export const todayIST = () => istYmd(new Date());

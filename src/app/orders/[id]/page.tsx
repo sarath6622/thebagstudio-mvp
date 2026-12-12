@@ -48,7 +48,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         <div>
           <h1 className="font-display text-2xl font-bold">Order {order.number}</h1>
           <p className="text-sm text-muted">
-            Placed {order.createdAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+            Placed {order.createdAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
           </p>
         </div>
         <StatusBadge status={order.status} />
