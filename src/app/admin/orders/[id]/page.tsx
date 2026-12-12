@@ -91,11 +91,11 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
             <label className="flex items-center gap-2 text-sm text-muted">
               Status <OrderStatusSelect orderId={order.id} status={order.status} />
             </label>
-            <a href={`tel:+91${phone10}`} className="btn-outline h-10 px-3 text-sm"><Phone className="size-4" /> <span className="hidden sm:inline">Call</span></a>
-            <a href={`https://wa.me/91${phone10}?text=${waText}`} target="_blank" rel="noopener" className="btn-outline h-10 px-3 text-sm">
+            <a href={`tel:+91${phone10}`} aria-label="Call customer" className="btn-outline h-10 px-3 text-sm"><Phone className="size-4" /> <span className="hidden sm:inline">Call</span></a>
+            <a href={`https://wa.me/91${phone10}?text=${waText}`} target="_blank" rel="noopener" aria-label="Message customer on WhatsApp" className="btn-outline h-10 px-3 text-sm">
               <MessageCircle className="size-4" /> <span className="hidden sm:inline">WhatsApp</span>
             </a>
-            <Link href={`/admin/orders/${order.id}/invoice`} target="_blank" className="btn-outline h-10 px-3 text-sm">
+            <Link href={`/admin/orders/${order.id}/invoice`} target="_blank" aria-label={order.invoices.length ? "Open invoice" : "Open packing slip"} className="btn-outline h-10 px-3 text-sm">
               <Printer className="size-4" /> <span className="hidden sm:inline">{order.invoices.length ? "Invoice" : "Packing slip"}</span>
             </Link>
           </div>
