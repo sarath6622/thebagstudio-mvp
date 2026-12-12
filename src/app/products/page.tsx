@@ -9,6 +9,7 @@ import { ActiveFilters } from "@/components/filters/ActiveFilters";
 import { SortSelect } from "@/components/filters/SortSelect";
 import { SearchLog } from "@/components/SearchLog";
 import { hitLimit, requestIp } from "@/lib/limits";
+import { getAffinity, historyOwner } from "@/lib/history";
 
 export const metadata: Metadata = { title: "Shop" };
 
@@ -19,7 +20,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const searchLimited = !!q?.trim() && !(await hitLimit("search", await requestIp())).ok;
   const f = parseFilters(searchLimited ? { ...sp, q: undefined } : sp);
   // Browsing is cached, searches aren't (D-078).
-  const [{ search, products, total, facets, pages }, categories] = await Promise.all([browseProducts(f), getStoreCategories()]);
+  // A search sorted by best match is nudged towards what this shopper looks at (D-081).
+  const affinity = f.q && f.sort === "relevance" ? await getAffinity(await historyOwner()) : null;
+  const [{ search, products, total, facets, pages }, categories] = await Promise.all([browseProducts(f, affinity), getStoreCategories()]);
   const current = categories.flatMap((c) => [c, ...c.children]).find((c) => c.slug === f.category);
   const shownQuery = search?.corrected ?? f.q;
   const heading = f.q ? `Results for “${shownQuery}”` : current?.name ?? "All products";

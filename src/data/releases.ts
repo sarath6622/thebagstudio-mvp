@@ -16,6 +16,23 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.24.0",
+    date: "2026-12-12",
+    title: "Recently viewed, similar products and bought together",
+    summary: "The shop now remembers what each shopper looked at and searched for, so they can pick up where they left off, and suggests products that go well together.",
+    added: [
+      "\"Recently viewed\" on the home page and on product pages: the products a shopper opened lately, newest first, with a Clear link",
+      "\"Recent searches\" at the top of the empty search box, each with × to remove it and a Clear link for all of them",
+      "\"Frequently bought together\" on product pages: products other customers bought in the same order (shown once at least two different customers did, only in-stock products)",
+      "Account → Search & browsing history: how many searches and viewed products are saved, with Clear buttons, and a short note on what they're used for",
+    ],
+    changed: [
+      "\"You may also like\" is now \"Similar products\": the same kind of product first, then a similar price, colour or material, with out-of-stock products last",
+      "Search results sorted by \"Best match\" lean slightly towards the categories and colours a shopper looks at or has bought (for example, someone who browses totes sees totes first when searching \"bag\"). What was typed always matters most, and other sorts are not affected",
+      "To make this work, the shop now records which products each visitor opens. A guest's history is linked to their device (not their name or number), and a customer's history is hidden from the next person on that device once they sign out; signed-in customers see their own on every device. Nobody else sees it, admins included, customers can clear it at any time, and it is deleted after 90 days",
+    ],
+  },
+  {
     version: "0.23.0",
     date: "2026-12-12",
     title: "Popular searches and real bestsellers",

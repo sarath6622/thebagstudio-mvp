@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowUpLeft, LayoutGrid, Search, TrendingUp, X } from "lucide-react";
+import { ArrowUpLeft, Clock, LayoutGrid, Search, TrendingUp, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Suggestions } from "@/lib/search";
+import { forgetSearch } from "@/actions/history";
 import { formatINR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils";
  * Search box with suggestions while typing (D-079). Both the desktop bar and the phone row use
  * `useSearchBox`: it owns the text, fetches /api/search/suggest after a short pause, and implements the
  * ARIA combobox pattern (arrow keys move through the list, Enter opens the highlighted row, Escape closes it).
- * An empty, focused box shows trending and popular searches (D-080). Picking a product from the list is
+ * An empty, focused box shows the shopper's recent searches (D-081), then trending and popular ones (D-080). Picking a product from the list is
  * logged as a search with a click (`logSearchBeacon`); the results page logs ordinary searches.
  */
 
@@ -62,18 +63,44 @@ function useSuggestions(q: string, enabled: boolean) {
   return data.value;
 }
 
+/** The shopper's own recent searches (D-081), fetched each time the box opens empty; personal, so never cached. */
+function useRecent(wanted: boolean) {
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => {
+    if (!wanted) return;
+    const ctrl = new AbortController();
+    fetch("/api/search/recent", { signal: ctrl.signal, cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { searches?: string[] } | null) => d?.searches && setRecent(d.searches))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [wanted]);
+  const remember = (text: string) => {
+    const t = text.trim().toLowerCase().replace(/\s+/g, " ");
+    if (t) setRecent((r) => [t, ...r.filter((x) => x !== t)].slice(0, 5));
+  };
+  const forget = (text: string | null) => {
+    setRecent((r) => (text === null ? [] : r.filter((x) => x !== text)));
+    void (text === null ? forgetSearch() : forgetSearch(text)).catch(() => {});
+  };
+  return { recent, remember, forget };
+}
+
 type Item =
-  | { kind: "query"; text: string; section: "trending" | "popular" | null }
+  | { kind: "query"; text: string; section: "recent" | "trending" | "popular" | null }
   | { kind: "category"; text: string; parent: string | null; href: string }
   | { kind: "product"; text: string; href: string; image: string | null; price: number; inStock: boolean }
   | { kind: "all"; text: string };
 
-function toItems(s: Suggestions | null, q: string): Item[] {
-  if (!s) return [];
+function toItems(s: Suggestions | null, q: string, recent: string[]): Item[] {
   const empty = q.trim() === "";
+  const mine = empty ? recent.map((text): Item => ({ kind: "query", text, section: "recent" })) : [];
+  if (!s) return mine;
+  const notMine = (t: string) => !empty || !recent.includes(t);
   const items: Item[] = [
-    ...s.trending.map((text): Item => ({ kind: "query", text, section: "trending" })),
-    ...s.queries.map((text): Item => ({ kind: "query", text, section: empty ? "popular" : null })),
+    ...mine,
+    ...s.trending.filter(notMine).map((text): Item => ({ kind: "query", text, section: "trending" })),
+    ...s.queries.filter(notMine).map((text): Item => ({ kind: "query", text, section: empty ? "popular" : null })),
     ...s.categories.map((c): Item => ({ kind: "category", text: c.name, parent: c.parentName, href: `/products?category=${c.slug}` })),
     ...s.products.map((p): Item => ({ kind: "product", text: p.name, href: `/products/${p.slug}`, image: p.image, price: p.price, inStock: p.inStock })),
   ];
@@ -89,7 +116,8 @@ function useSearchBox({ onDone, onEscape }: { onDone?: () => void; onEscape?: ()
   const [active, setActive] = useState(-1);
   const listId = useId();
   const data = useSuggestions(q, open);
-  const items = useMemo(() => toItems(data, q), [data, q]);
+  const { recent, remember, forget } = useRecent(open && q.trim() === "");
+  const items = useMemo(() => toItems(data, q, recent), [data, q, recent]);
   const show = open && items.length > 0;
 
   const go = (href: string) => {
@@ -101,6 +129,7 @@ function useSearchBox({ onDone, onEscape }: { onDone?: () => void; onEscape?: ()
   const search = (text: string) => {
     const t = text.trim();
     setQ(t);
+    remember(t);
     go(t ? `/products?${new URLSearchParams({ q: t })}` : "/products");
   };
   const pick = (item: Item) => {
@@ -157,7 +186,21 @@ function useSearchBox({ onDone, onEscape }: { onDone?: () => void; onEscape?: ()
   const list = (className: string) => (
     <>
       <span className="sr-only" aria-live="polite">{show && q.trim() ? `${items.length} suggestions. Use up and down arrows to choose.` : ""}</span>
-      {show && <SuggestionList id={listId} items={items} active={active} q={q} pick={pick} fill={fill} className={className} />}
+      {show && (
+        <SuggestionList
+          id={listId}
+          items={items}
+          active={active}
+          q={q}
+          pick={pick}
+          fill={fill}
+          forget={(text) => {
+            forget(text);
+            setActive(-1);
+          }}
+          className={className}
+        />
+      )}
     </>
   );
 
@@ -177,9 +220,10 @@ function Completion({ text, q }: { text: string; q: string }) {
 }
 
 function SuggestionList({
-  id, items, active, q, pick, fill, className,
+  id, items, active, q, pick, fill, forget, className,
 }: {
-  id: string; items: Item[]; active: number; q: string; pick: (i: Item) => void; fill: (text: string) => void; className: string;
+  id: string; items: Item[]; active: number; q: string; pick: (i: Item) => void; fill: (text: string) => void;
+  forget: (text: string | null) => void; className: string;
 }) {
   const row = (i: number) => ({
     id: `${id}-${i}`,
@@ -188,13 +232,19 @@ function SuggestionList({
     onClick: () => pick(items[i]),
     className: cn("flex items-center gap-3 px-3.5 min-h-11 cursor-pointer", i === active ? "bg-cream" : "hover:bg-cream"),
   });
-  const heading = (text: string) => (
-    <div role="presentation" className="px-3.5 pt-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+  const heading = (text: string, clear?: () => void) => (
+    <div role="presentation" className="flex items-center justify-between px-3.5 pt-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
       {text}
+      {clear && (
+        // The account page has the keyboard-reachable way to clear history; this is the quick one.
+        <button type="button" tabIndex={-1} onClick={clear} className="normal-case tracking-normal text-xs font-medium underline underline-offset-2 hover:text-ink">
+          Clear
+        </button>
+      )}
     </div>
   );
   const sectionOf = (it: Item) => (it.kind === "query" ? it.section : it.kind);
-  const TITLES: Record<string, string> = { trending: "Trending", popular: "Popular searches", category: "Categories", product: "Products" };
+  const TITLES: Record<string, string> = { recent: "Recent searches", trending: "Trending", popular: "Popular searches", category: "Categories", product: "Products" };
 
   return (
     <div
@@ -209,12 +259,33 @@ function SuggestionList({
         <div key={`${it.kind}-${it.text}-${i}`} role="presentation">
           {(() => {
             const sec = sectionOf(it);
-            return sec && TITLES[sec] && (i === 0 || sectionOf(items[i - 1]) !== sec) ? heading(TITLES[sec]) : null;
+            return sec && TITLES[sec] && (i === 0 || sectionOf(items[i - 1]) !== sec) ? heading(TITLES[sec], sec === "recent" ? () => forget(null) : undefined) : null;
           })()}
           {it.kind === "query" && (
             <div {...row(i)}>
-              {it.section === "trending" ? <TrendingUp className="size-4 shrink-0 text-muted" aria-hidden /> : <Search className="size-4 shrink-0 text-muted" aria-hidden />}
+              {it.section === "recent" ? (
+                <Clock className="size-4 shrink-0 text-muted" aria-hidden />
+              ) : it.section === "trending" ? (
+                <TrendingUp className="size-4 shrink-0 text-muted" aria-hidden />
+              ) : (
+                <Search className="size-4 shrink-0 text-muted" aria-hidden />
+              )}
               <span className="flex-1 min-w-0 truncate">{it.section ? it.text : <Completion text={it.text} q={q} />}</span>
+              {it.section === "recent" && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-hidden // like ↖: not part of the option's name; the account page clears history accessibly
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    forget(it.text);
+                  }}
+                  className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-sand hover:text-ink"
+                  title="Remove from recent searches"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
               <button
                 type="button"
                 tabIndex={-1}

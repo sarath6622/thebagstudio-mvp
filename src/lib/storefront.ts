@@ -5,6 +5,8 @@ import { db } from "./db";
 import { decodeFromCache, encodeForCache } from "./cache-codec";
 import { queryProducts, type Filters } from "./catalog";
 import { getSales } from "./search-popularity";
+import { REVENUE_STATUSES } from "./utils";
+import { rankSimilar, rankTogether, type Affinity, type CoPurchase } from "./recommend";
 
 /**
  * Cached public data for the store pages (plan P4.1, D-078). Without this, every visit ran 4 to 10 queries;
@@ -164,34 +166,65 @@ export const getProductReviews = cached(
   { tags: [REVIEWS_TAG], revalidate: REVIEWS_TTL },
 );
 
-/** "You may also like": the same category first, topped up to 4 with the parent category's best-reviewed. */
+/**
+ * "Similar products" (D-081): the same kind of product, a similar price (±30%), the same colour or material,
+ * in stock first (lib/recommend.ts rankSimilar). Candidates come from the parent category (Bags, Bottles).
+ */
 export const getRelatedProducts = cached(
   "related",
   async (productId: string, categoryId: string, parentId: string | null) => {
-    const related = await db.product.findMany({
-      where: { categoryId, active: true, NOT: { id: productId } },
-      include: firstImage,
-      take: 4,
+    const base = await db.product.findUnique({ where: { id: productId }, include: { category: { select: { parentId: true } } } });
+    if (!base) return [];
+    const candidates = await db.product.findMany({
+      where: { active: true, NOT: { id: productId }, ...(parentId ? { OR: [{ categoryId }, { category: { parentId } }] } : { categoryId }) },
+      include: { ...firstImage, category: { select: { parentId: true } } },
+      orderBy: { ratingCount: "desc" },
+      take: 80,
     });
-    if (related.length < 4) {
-      const more = await db.product.findMany({
-        where: { active: true, id: { notIn: [productId, ...related.map((r) => r.id)] }, ...(parentId ? { category: { parentId } } : {}) },
-        include: firstImage,
-        orderBy: { ratingCount: "desc" },
-        take: 4 - related.length,
-      });
-      related.push(...more);
-    }
-    return related;
+    const flat = <T extends { category: { parentId: string | null } }>(p: T) => ({ ...p, parentId: p.category.parentId });
+    const byId = new Map(candidates.map((c) => [c.id, c]));
+    return rankSimilar(flat(base), candidates.map(flat), 4).map((r) => byId.get(r.id)!);
   },
   { tags: [CATALOG_TAG], revalidate: PRODUCTS_TTL },
+);
+
+/**
+ * "Frequently bought together" (D-081): products other customers had in the same paid order in the last year,
+ * at least MIN_TOGETHER different customers, corrected for products everyone buys (rankTogether). Shared by
+ * everyone and only counts, so it's cached; an hour stale is fine for something that changes this slowly.
+ */
+export const getBoughtTogether = cached(
+  "together",
+  async (productId: string) => {
+    const since = new Date(Date.now() - 365 * 86_400_000);
+    const rows = await db.$queryRaw<CoPurchase[]>`
+      WITH paid AS (
+        SELECT id, "userId" FROM "Order" WHERE status = ANY(${REVENUE_STATUSES}::text[]) AND "createdAt" >= ${since}
+      ), mine AS (
+        SELECT DISTINCT oi."orderId" FROM "OrderItem" oi JOIN paid ON paid.id = oi."orderId" WHERE oi."productId" = ${productId}
+      ), pairs AS (
+        SELECT oi."productId" AS id, COUNT(DISTINCT paid."userId")::int AS together
+        FROM "OrderItem" oi JOIN mine ON mine."orderId" = oi."orderId" JOIN paid ON paid.id = oi."orderId"
+        WHERE oi."productId" <> ${productId}
+        GROUP BY oi."productId"
+      )
+      SELECT pairs.id, pairs.together,
+        (SELECT COUNT(DISTINCT paid."userId")::int FROM "OrderItem" oi JOIN paid ON paid.id = oi."orderId" WHERE oi."productId" = pairs.id) AS popularity
+      FROM pairs`;
+    const ids = rankTogether(rows, 6);
+    if (!ids.length) return [];
+    const products = await db.product.findMany({ where: { id: { in: ids }, active: true, stock: { gt: 0 } }, include: firstImage });
+    return ids.map((id) => products.find((p) => p.id === id)).filter((p) => !!p).slice(0, 3);
+  },
+  { tags: [CATALOG_TAG], revalidate: 3600 },
 );
 
 /** Browsing pages 1–20 without a search (category, filters, sort) are cached; searches stay live (rate limited, D-069). */
 export const MAX_CACHED_PAGE = 20;
 const browseCached = cached("browse", (f: Filters) => queryProducts(f), { tags: [CATALOG_TAG], revalidate: PRODUCTS_TTL });
 
-export async function browseProducts(f: Filters) {
-  if (f.q || f.page > MAX_CACHED_PAGE) return queryProducts(f);
+export async function browseProducts(f: Filters, affinity: Affinity | null = null) {
+  if (f.q) return queryProducts(f, affinity); // searches may be personal (D-081): never cached
+  if (f.page > MAX_CACHED_PAGE) return queryProducts(f);
   return browseCached(f);
 }

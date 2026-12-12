@@ -108,6 +108,24 @@ model SearchEvent {
 
   @@index([createdAt])
   @@index([visitorId, query, createdAt])
+  @@index([userId, createdAt]) // recent searches of a signed-in customer (D-081)
+}
+
+/// A visitor looked at a product (D-081): one row per visitor and product, for "Recently viewed" and gentle
+/// personal ranking. Sent by the browser from the product page (prefetches don't count). Customers can clear it
+/// (account page / "Clear" on the home row); rows not seen for 90 days are deleted by the daily cron.
+model ProductView {
+  id           String   @id @default(cuid())
+  visitorId    String // random id from the tbs_vid cookie
+  userId       String? // signed-in customer; no relation on purpose (like SearchEvent)
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  views        Int      @default(1)
+  lastViewedAt DateTime @default(now())
+
+  @@unique([visitorId, productId])
+  @@index([userId, lastViewedAt])
+  @@index([lastViewedAt])
 }
 
 /// Search words the shop manages in the admin (D-080).
@@ -180,6 +198,7 @@ model Product {
   reviews     Review[]
   cartItems   CartItem[]
   orderItems  OrderItem[]
+  views       ProductView[]
 
   @@index([categoryId, active])
   @@index([price])

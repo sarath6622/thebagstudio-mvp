@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { getHomeProducts, getRecentReviewPhotos, getStoreCategories } from "@/lib/storefront";
-import { ProductCard } from "@/components/ProductCard";
+import { Suspense } from "react";
+import { ProductRail } from "@/components/ProductRail";
+import { RecentlyViewed } from "@/components/RecentlyViewed";
 
 // Cached data (D-078): no `force-dynamic` here, it would switch the data cache off. The page still renders per
 // request (the layout reads cookies, the proxy adds a CSP nonce).
@@ -62,6 +64,10 @@ export default async function Home() {
         </div>
       </section>
 
+      {/* Personal, read live: streamed in after the cached page (D-081) */}
+      <Suspense fallback={null}>
+        <RecentlyViewed />
+      </Suspense>
       <ProductRail title="Bestsellers" href="/products?sort=bestselling" products={bestsellers} />
       <ProductRail title="New arrivals" href="/products?sort=newest" products={newest} />
 
@@ -85,24 +91,5 @@ export default async function Home() {
         </section>
       )}
     </div>
-  );
-}
-
-function ProductRail({ title, href, products }: { title: string; href: string; products: Parameters<typeof ProductCard>[0]["product"][] }) {
-  if (!products.length) return null;
-  return (
-    <section className="mx-auto max-w-7xl px-4 mt-12">
-      <div className="flex items-end justify-between">
-        <h2 className="font-display text-2xl font-bold">{title}</h2>
-        <Link href={href} className="text-sm font-semibold text-gold-ink">View all →</Link>
-      </div>
-      <div className="mt-4 flex md:grid md:grid-cols-4 gap-4 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 snap-x">
-        {products.map((p) => (
-          <div key={p.id} className="snap-start shrink-0 w-[44%] sm:w-[30%] md:w-auto">
-            <ProductCard product={p} />
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }

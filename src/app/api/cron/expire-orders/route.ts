@@ -4,6 +4,7 @@ import { isCronRequest } from "@/lib/cron-auth";
 import { pruneSessions } from "@/lib/auth";
 import { pruneRateLimits } from "@/lib/rate-limit";
 import { pruneSearchEvents } from "@/lib/search-log";
+import { pruneProductViews } from "@/lib/history";
 
 export const dynamic = "force-dynamic";
 
@@ -23,5 +24,6 @@ export async function GET(req: Request) {
   const sessionsPruned = await pruneSessions();
   const rateLimitsPruned = await pruneRateLimits();
   const searchesPruned = await pruneSearchEvents(); // search log is kept 90 days (D-080)
-  return NextResponse.json({ expired, sessionsPruned, rateLimitsPruned, searchesPruned });
+  const viewsPruned = await pruneProductViews(); // recently viewed, 90 days (D-081)
+  return NextResponse.json({ expired, sessionsPruned, rateLimitsPruned, searchesPruned, viewsPruned });
 }

@@ -4,6 +4,7 @@ import { db } from "./db";
 import { REVENUE_STATUSES } from "./utils";
 import { matchProducts } from "./search";
 import { getSales } from "./search-popularity";
+import { affinityBoost, type Affinity } from "./recommend";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -68,8 +69,12 @@ function baseWhere(catIds?: string[], matchedIds?: string[]): Prisma.ProductWher
 /** What the results page says about the search: the spelling fix it made, or that only some words matched. */
 export type SearchInfo = { corrected: string | null; relaxed: boolean };
 
-/** One page of products for parsed filters, with facets. Store pages call it through browseProducts (lib/storefront.ts), which caches it. */
-export async function queryProducts(f: Filters) {
+/**
+ * One page of products for parsed filters, with facets. Store pages call it through browseProducts
+ * (lib/storefront.ts), which caches it. `affinity` (the shopper's taste, lib/history.ts) gently reorders a
+ * search sorted by best match (D-081); it is ignored otherwise, so cached pages never depend on who's looking.
+ */
+export async function queryProducts(f: Filters, affinity: Affinity | null = null) {
   const [catIds, match] = await Promise.all([categoryIds(f.category), f.q ? matchProducts(f.q, { correct: !f.exact }) : null]);
   const scores = match?.scores;
   const search: SearchInfo | null = match
@@ -113,10 +118,12 @@ export async function queryProducts(f: Filters) {
       ]);
       return { total, products };
     }
-    const ids = (await db.product.findMany({ where, select: { id: true, featured: true, ratingCount: true } }))
+    const personal = ranking === scores ? affinity : null;
+    const ids = (await db.product.findMany({ where, select: { id: true, featured: true, ratingCount: true, categoryId: true, color: true } }))
+      .map((r) => ({ ...r, rank: (ranking.get(r.id) ?? 0) + affinityBoost(personal, r) }))
       .sort(
         (a, b) =>
-          (ranking.get(b.id) ?? 0) - (ranking.get(a.id) ?? 0) ||
+          b.rank - a.rank ||
           Number(b.featured) - Number(a.featured) ||
           b.ratingCount - a.ratingCount ||
           a.id.localeCompare(b.id),

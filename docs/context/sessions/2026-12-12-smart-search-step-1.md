@@ -67,3 +67,34 @@
 - Admin 1280 px (owner, first-time two-step setup): report (761 demo searches, tabs, pills), Hide "gym bag" → gone from Trending; Pin "School Backpack" → saved as "school backpack", first in Popular; synonym wallet → sling → "wallet" finds both slings; two-word synonym refused with a message; three entries in Activity log (area "Search words"); removal works.
 - Fixed while testing: popular searches showed the misspelling "bagpack" → `canonicalQuery` (spelling fixed, misspelling-synonyms replaced, duplicates merged); a first-time visitor's search was logged twice (dev double effects before the cookie existed) → `logOnce` per page session; home Bestsellers tie-break now matches the sort.
 - Cleanup: test searches deleted (1,441 tagged demo searches kept; `npm run db:demo -- --clean` removes them), test search words removed, owner's two-step setup reset, test browser signed out.
+
+---
+
+# Merge with origin/main + Step 3 · Personal (v0.24.0, D-081)
+
+## Asked
+- Git: "yes go ahead with steps 1-3" → Step 2 committed (`32d7ff5`), backup branch `backup/smart-search-before-merge`, `git merge origin/main` stopped on 9 conflicts, shown to the user; "yes go ahead and resolve them" → resolved (see the note at the top), `npm run ci` green (needed `npx playwright install chromium` once), committed as `7bdd60f` ("yes commit the merge"). Nothing pushed: pushing needs `sarath6622` to add the user as a collaborator.
+- "now proceed with step 3" → personal search, below.
+
+## Changed (step 3)
+- Schema + migration `20261212020000_product_views`: `ProductView`, index `SearchEvent(userId, createdAt)` (generated against a replayed throwaway DB; real SQL; drift exit 0).
+- `lib/visitor.ts` (cookie helper, search-log route uses it), `lib/history.ts`, `lib/recommend.ts` (+ 8 unit tests), `lib/history.db.test.ts` (7 Postgres tests: whose rows, 90 days, forgetting anonymises, views, affinity, bought together).
+- `api/views`, `api/search/recent`, `actions/history.ts`; limits `views`, `history`.
+- `SearchBar`: Recent searches section (Clock icon, ×, Clear), deduped against trending/popular.
+- `ViewLog`, `RecentlyViewed`, `ProductRail` (moved out of the home page). Home: Recently viewed under the categories. Product page: Frequently bought together, Similar products (was "You may also like"), Recently viewed.
+- `catalog.ts` `queryProducts(f, affinity)`; `storefront.ts` `browseProducts(f, affinity)`, `getRelatedProducts` → similarity ranking, `getBoughtTogether`.
+- Account: "Search & browsing history" with counts and Clear. Cron prunes views.
+- Release 0.24.0, D-081, architecture, CLAUDE.md.
+
+## Verified
+- tsc, lint, unit + DB tests.
+- curl: `/api/views` 204 / bad body 400; `/api/search/recent` is `private, no-store`, empty without the cookie.
+- Browser 390×844: three product pages → Recently viewed on home (newest first, Clear) and on product pages (without the current one); Similar (steel bottle → insulated steel bottles first) and Bought together shown; Recent searches in the empty box, × removes on the server without closing the list; signed-in test customer → account history counts, both Clear buttons work.
+- Personal ranking: "bag" for a new visitor vs a visitor who viewed two totes → the totes move to 1–2, the rest keeps its order; price sort unaffected.
+- Tuned while testing: similar products put a leather messenger above a tote for a leather tote → same category now outweighs price + colour + material; out of stock always last.
+- Cleanup: test customer, test searches and views deleted (1,441 demo searches kept).
+
+## Open
+- Shop-picked "goes well with" pairs (for products without sales yet) not built.
+- "bagpak" (two typos from backpack) finds nothing: spelling allowance for 6-letter words is 1.
+- Privacy notice (P5.1) must mention search and browsing history. Docker setup still awaiting approval.
