@@ -16,6 +16,18 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.16.0",
+    date: "2026-12-11",
+    title: "Protection against misuse",
+    summary: "Limits that stop scripts and bad actors from tying up stock, flooding reviews or scraping the shop. Real customers won't notice them.",
+    added: [
+      "A customer can have at most 3 unpaid orders at a time, and place up to 10 orders an hour. This stops anyone holding back stock with orders they never pay for",
+      "Up to 20 reviews a day per customer",
+      "Search and the PIN code lookup at checkout have per-connection limits. If reached, the shop keeps working: search shows all products with a note, and the customer types their city",
+      "Up to 20 customer or order downloads an hour per admin",
+    ],
+  },
+  {
     version: "0.15.0",
     date: "2026-12-11",
     title: "Safer photo uploads",

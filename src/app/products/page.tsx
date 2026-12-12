@@ -8,12 +8,16 @@ import { MobileFilterBar } from "@/components/filters/MobileFilterBar";
 import { ActiveFilters } from "@/components/filters/ActiveFilters";
 import { SortSelect } from "@/components/filters/SortSelect";
 import { getCategories } from "@/lib/catalog";
+import { hitLimit, requestIp } from "@/lib/limits";
 
 export const metadata: Metadata = { title: "Shop" };
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
-  const [result, categories] = await Promise.all([searchProducts(sp), getCategories()]);
+  // Searches are limited per connection (D-069); past the limit the page shows the catalog without the search.
+  const q = Array.isArray(sp.q) ? sp.q[0] : sp.q;
+  const searchLimited = !!q?.trim() && !(await hitLimit("search", await requestIp())).ok;
+  const [result, categories] = await Promise.all([searchProducts(searchLimited ? { ...sp, q: undefined } : sp), getCategories()]);
   const { filters: f, products, total, facets, pages } = result;
   const current = f.category ? await db.category.findUnique({ where: { slug: f.category } }) : null;
   const heading = f.q ? `Results for “${f.q}”` : current?.name ?? "All products";
@@ -25,6 +29,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl md:text-3xl font-bold">{heading}</h1>
+          {searchLimited && (
+            <p className="text-sm text-gold-ink mt-1" role="status">Lots of searches from your connection just now. Try your search again in a minute; here&apos;s everything meanwhile.</p>
+          )}
           <p className="text-sm text-muted mt-0.5">
             {total} {total === 1 ? "item" : "items"}
           </p>

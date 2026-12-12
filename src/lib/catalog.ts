@@ -27,7 +27,7 @@ const num = (v: string | string[] | undefined) => {
 export function parseFilters(sp: SearchParams) {
   const sort = one(sp.sort) as SortKey;
   return {
-    q: one(sp.q).trim(),
+    q: one(sp.q).trim().slice(0, 100), // longer queries only cost the database (D-069)
     category: one(sp.category),
     minPrice: num(sp.minPrice), // rupees
     maxPrice: num(sp.maxPrice),

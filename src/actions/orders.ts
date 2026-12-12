@@ -19,6 +19,7 @@ import { expireStaleOrders } from "@/lib/order-expiry";
 import { markOrderPaid } from "@/lib/mark-paid";
 import { recordPaymentFailure } from "@/lib/payment-failure";
 import { parseArgs, zId } from "@/lib/validate";
+import { hitLimit, tryAgainIn } from "@/lib/limits";
 
 const addressSchema = z.object({
   name: z.string().trim().min(2, "Enter the recipient's name").max(80, "Name is too long"),
@@ -50,6 +51,9 @@ async function resumeCheckout(key: string, userId: string): Promise<CheckoutStat
   };
 }
 
+/** Unpaid orders (holding stock) one customer can have at a time. */
+const MAX_UNPAID_HOLDS = 3;
+
 export async function placeOrder(_: CheckoutState, form: FormData): Promise<CheckoutState> {
   const user = await requireUser("/checkout");
   const parsed = addressSchema.safeParse(Object.fromEntries(form));
@@ -67,6 +71,12 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
 
   // Put stock from expired holds back on sale before checking what's left (D-050).
   await expireStaleOrders();
+
+  // Abuse limits (D-069): unpaid orders hold stock, so cap how many one account holds at once, and how often it orders.
+  const holding = await db.order.count({ where: { userId: user.id, status: "PENDING_PAYMENT", stockReserved: true } });
+  if (holding >= MAX_UNPAID_HOLDS) return { error: "You already have unpaid orders waiting. Pay for or cancel one of them in My orders first." };
+  const limit = await hitLimit("order", user.id);
+  if (!limit.ok) return { error: `That's a lot of orders in a short time. ${tryAgainIn(limit)}` };
   const lines = await getCartLines();
   if (!lines.length) return { error: "Your cart is empty." };
   const short = lines.find((l) => l.quantity > l.product.stock);

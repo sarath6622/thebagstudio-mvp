@@ -1,4 +1,5 @@
 import { hasRecentStepUp, requireAdmin } from "@/lib/auth";
+import { hitLimit, tryAgainIn } from "@/lib/limits";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { orderWhere, istYmd } from "@/lib/admin-data";
@@ -6,9 +7,11 @@ import { ORDER_STATUS_LABEL } from "@/lib/utils";
 
 /** CSV of the orders currently filtered on /admin/orders (opens in Excel / Google Sheets). */
 export async function GET(req: Request) {
-  await requireAdmin();
+  const me = await requireAdmin();
   // Customer data leaving the store: the authenticator code must have been entered in the last 5 minutes (D-060).
   if (!(await hasRecentStepUp())) return new Response("Enter your authenticator code first: use the Export button in the admin.", { status: 403 });
+  const limit = await hitLimit("export", me.id); // D-069
+  if (!limit.ok) return new Response(`Too many exports in the last hour. ${tryAgainIn(limit)}`, { status: 429 });
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const orders = await db.order.findMany({
     where: sp.ids ? { id: { in: sp.ids.split(",").slice(0, 1000) } } : orderWhere(sp),
