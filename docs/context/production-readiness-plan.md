@@ -51,7 +51,8 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P2.9 | Rate limiting on sensitive actions (reviews, checkout, search, PIN API) | Auth & security | ☑ 2026-12-11 · v0.16.0 · D-069 |
 | P2.10 | Show all times in India time (server renders UTC on Vercel; format with `timeZone: "Asia/Kolkata"`) | Correctness | ☑ 2026-12-12 · v0.16.1 · D-070 |
 | P3.1 | Error tracking (Sentry) + structured logs + alerts | Ops | ☑ 2026-12-12 · v0.17.0 · D-071 (needs the Sentry DSN / ALERT_WEBHOOK_URL in Vercel: docs/context/monitoring-setup.md) |
-| P3.2 | Tests: unit (state machine, pricing, payments) + E2E checkout | Ops | ☐ |
+| P3.2 | Tests: unit (state machine, pricing, payments) + E2E checkout | Ops | ☑ 2026-12-12 · v0.18.0 · D-073 (found and worked around the "Saving…" hang, D-072) |
+| P3.2b | Upgrade to Next.js 16 (Next 15 security support ends 31 Jan 2027) | Ops | ☐ |
 | P3.3 | CI on every PR + Dependabot + `npm audit` gate | Ops | ☐ |
 | P3.4 | Staging environment (Neon branch + Vercel preview with test keys) | Ops | ☐ |
 | P3.5 | Uptime checks + health endpoint | Ops | ☐ |
@@ -65,7 +66,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P5.4 | Real SMS (MSG91 DLT) live | Launch | ☐ |
 | P5.5 | Razorpay live keys + launch checklist | Launch | ☐ |
 
-**Launch blockers:** all of P0, P1.1–P1.4, P2.1–P2.6, P3.1, P3.2 (at least the checkout E2E), P5.1–P5.5.
+**Launch blockers:** all of P0, P1.1–P1.4, P2.1–P2.6, P3.1, P3.2 (at least the checkout E2E), P3.2b (Next 16), P5.1–P5.5.
 Everything else can ship in the first weeks after launch.
 
 ---
@@ -315,16 +316,36 @@ The key secret never reaches the browser; only the key id does.
   OTP global cap hit, and 5xx spikes.
 
 ### P3.2 Tests
-- There are **no tests** in the repo today.
+- Done (v0.18.0, D-073): `npm test` (unit), `npm run test:db` (real Postgres), `npm run test:e2e` (browser; `E2E_SERVER=prod` for a production build). Original brief below.
 - Vitest unit tests: `order-state` transitions, stock reserve/release (with concurrent calls against a real Postgres via `prisma dev -n test`),
   `markOrderPaid` idempotency and amount check, Razorpay signature verification (known vectors), pricing/shipping totals, and `normalizePhone`.
 - Playwright E2E (390×844): login (dev OTP) → add to cart → checkout with PIN autofill → pay (dummy/Razorpay test) → order PAID →
   admin sees it and ships it. Also: an expired reservation releases stock, a duplicate webhook is a no-op, and a non-admin is refused at `/admin`.
 - Scripts: `npm test`, `npm run test:e2e`.
 
+### P3.2b Upgrade to Next.js 16 (added 2026-12-12)
+- **Why:** we're on Next 15.5.29, the last 15.x. Next 15 is in Maintenance LTS and gets security releases only
+  **through 31 Jan 2027** (nextjs.org/support-policy; extended from 21 Oct 2026). After that, no patches, which breaks
+  the plan's "patch advisories the same day" rule (D-046). Next 16 (released 21 Oct 2025, now 16.5.x) is Active LTS.
+  It also fixes the production "Saving…" hang at its root (fixed in 16.3.0, D-072).
+- **When:** before the real store launches, and in any case before 31 Jan 2027. Do it next, before P3.3, so CI is
+  built on the new version.
+- **Scope:** `next`, `eslint-config-next`, `react`/`react-dom` (and `@types/*`) to the 16.x line; follow the official
+  v15→v16 upgrade guide and codemod (`npx @next/codemod@latest upgrade`). Known areas to check: middleware (Next 16
+  renames it to `proxy.ts`; our CSP nonce and the cheap login redirect live there), async request APIs, `next.config.ts`
+  options, Turbopack becoming the default bundler (Sentry's `withSentryConfig` options, `NEXT_DIST_DIR`), the
+  `instrumentation-client.ts` hook, caching defaults, and `@sentry/nextjs` support for 16.
+- **Verify:** `npm test`, `npm run test:db`, `npm run test:e2e` on dev **and** `E2E_SERVER=prod`; click through admin
+  (2FA, refunds, reports) and a Razorpay test payment by hand; check the bundle size and CSP (no violations).
+- **Then:** undo the D-072 workaround if wanted (root `loading.tsx`, skeletons for checkout/pay/login/admin) and keep
+  the E2E admin test as the check.
+
 ### P3.3 CI + dependency hygiene
 - GitHub Actions on every PR and on `main`: install, `prisma validate`, `tsc --noEmit`, lint, unit tests, `prisma migrate diff` check,
   E2E against a Neon branch or a service Postgres, and `npm audit --audit-level=high`.
+  Ready-made since v0.18.0: `npm run test:db` with `TEST_DATABASE_URL` + `CI=true` (a Postgres service container gives the race
+  tests real concurrency), and `E2E_SERVER=prod npm run test:e2e` with `E2E_DATABASE_URL`, `AUTH_SECRET` and
+  `npx playwright install --with-deps chromium`.
 - Dependabot (or Renovate) for npm, grouped weekly, with security updates immediately. Patch Next/React/Prisma security advisories the same day.
 - Branch protection on `main` (CI must pass). Work moves to PRs, because pushing `main` deploys to production.
 

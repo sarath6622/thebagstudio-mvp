@@ -16,6 +16,19 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.18.0",
+    date: "2026-12-12",
+    title: "Admin saves finish properly, and automatic checks",
+    summary: "A fix for admin buttons that stayed on \"Saving…\", found by the new automatic checks that now test buying, paying and shipping before every change.",
+    fixed: [
+      "In the admin, buttons such as Save & ship, Save note and Save tracking could stay on \"Saving…\" on the live site even though the change was saved, until the page was reloaded. They now finish and show \"Saved.\"",
+    ],
+    added: [
+      "Automatic checks of the whole buying journey on a phone-sized screen: log in, add to cart, checkout with PIN code autofill, pay, and the shop shipping the order. Also checked automatically: stock can't be oversold when several people buy the last items at once, a payment is never counted twice, wrong amounts are refunded, and unpaid orders give their stock back",
+      "The What's new page shows a loading placeholder while it opens",
+    ],
+  },
+  {
     version: "0.17.0",
     date: "2026-12-12",
     title: "Know about problems before customers tell you",

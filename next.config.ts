@@ -3,6 +3,8 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 import { STATIC_SECURITY_HEADERS } from "./src/lib/csp";
 
 const nextConfig: NextConfig = {
+  // The E2E tests run their own server next to your dev server; a separate build folder keeps them apart.
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   experimental: {
     // Photo uploads go through server actions (default limit 1 MB).
     // Images are compressed in the browser first; 4 MB keeps us under Vercel's 4.5 MB cap.

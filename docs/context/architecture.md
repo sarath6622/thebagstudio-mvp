@@ -79,6 +79,11 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - `script-src 'nonce-…' 'strict-dynamic'`: Razorpay Checkout (`components/RazorpayCheckout.tsx`) and Turnstile (`components/Turnstile.tsx`) are added with `createElement` by our nonced code, so they're allowed; HTML-injected scripts aren't. `style-src 'unsafe-inline'` because React `style={{}}` props and Razorpay's overlay set inline styles. Dev adds `'unsafe-eval'` and `ws:` (React dev tools, hot reload).
 - Mode: **report-only** unless `CSP_ENFORCE=true`. Browsers POST violations to `/api/csp-report`, logged as a `csp` "policy violation" line (directive, blocked, page). "Not enforced" is a launch item (`lib/env.ts`).
 
+## Tests (v0.18.0, D-073)
+- `npm test`: unit tests (`src/**/*.test.ts`, Vitest on UTC). `npm run test:db`: `src/**/*.db.test.ts` against a throwaway Postgres (`scripts/test-db.mjs` → `prisma dev -n tbs-test`, or `TEST_DATABASE_URL`); factories and `resetDb` in `src/test/fixtures.ts`, Next request APIs mocked in `src/test/db-setup.ts`. `npm run test:e2e`: Playwright specs in `e2e/` (`scripts/test-e2e.mjs` → `prisma dev -n tbs-e2e`, seeded; its own server on :3200 built into `.next-e2e`, test gateway, CSP enforced; `E2E_SERVER=prod` for a production build). Test-only phones/PIN/secret in `e2e/constants.ts`.
+- **New payment, stock or order logic gets a `*.db.test.ts`; a new customer or admin flow gets a step in `e2e/`.** Run `E2E_SERVER=prod npm run test:e2e` before releasing anything that touches auth, forms or navigation (production-only behaviour: D-068, D-072).
+- Loading boundaries (D-072): no `loading.tsx` at the app root; home's lives in `src/app/(home)/`. Don't add one to admin, checkout, pay or login until the Next 16 upgrade (P3.2b).
+
 ## Monitoring: errors, logs, alerts (v0.17.0, D-071)
 - **Logs:** use `log.info/warn/error(scope, msg, fields, err?)` from `lib/log.ts`, never `console.*` (except `lib/env.ts`'s boot message and the local-only console SMS line). Keep `msg` constant and put ids in fields (`orderNumber`, `orderId`, `paymentId`, `requestId`). Production writes one JSON line; fields pass through `lib/redact.ts` (phones masked, codes/tokens/secrets/addresses/emails dropped). `log.error` also reports to Sentry.
 - **Alerts:** `await alert(kind, msg, fields)` from `lib/alerts.ts` for anything a person must act on (money, logins). Never throws. Add a new kind to `AlertKind` + `alertLabel` and to the table in `docs/context/monitoring-setup.md`.
@@ -168,7 +173,7 @@ Local dev DB is `prisma dev` (PGlite-based); its URLs need `&pgbouncer=true&conn
   - `CheckoutSteps` (`step` 1|2|3): shown on `/cart`, `/checkout`, and inside `DummyGateway` on `/pay`.
   - `ProductCard`: white bordered card; gold "NN% OFF" badge on the image when discount ≥ 5% (then `Price showOff={false}` to avoid showing it twice); "Only N left" under the price; out-of-stock overlay.
   - Mobile sticky action bars (product page `AddToCart`, cart) sit at `bottom: 4rem + safe-area` above the bottom nav.
-- Home (`src/app/page.tsx`): hero = charcoal gradient panel + `hero-bags.webp` (wall recoloured to charcoal), then Shop by category (the 3-box trust strip under the hero was removed in v0.6.1; the same promises remain on product pages and checkout); copy "Kerala's leading bag retailer / Bags for every journey."
+- Home (`src/app/(home)/page.tsx`; route group so its skeleton wraps only `/`, D-072): hero = charcoal gradient panel + `hero-bags.webp` (wall recoloured to charcoal), then Shop by category (the 3-box trust strip under the hero was removed in v0.6.1; the same promises remain on product pages and checkout); copy "Kerala's leading bag retailer / Bags for every journey."
 
 ## Deployment (Vercel)
 - Project `thebagstudio-mvp` (team `sector-7`), Git integration on `main`. Every push to `main` deploys to production at https://thebagstudio-mvp.vercel.app.
