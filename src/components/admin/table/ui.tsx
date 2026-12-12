@@ -21,10 +21,14 @@ export function TableCard({ children, className }: { children: React.ReactNode; 
   return <div className={cn("rounded-2xl border border-line bg-white overflow-hidden", className)}>{children}</div>;
 }
 
-/** Horizontally scrollable table wrapper (phones scroll sideways instead of squashing columns). */
+/**
+ * Horizontally scrollable table wrapper (phones scroll sideways instead of squashing columns).
+ * `relative` is needed: `.sr-only` header labels are `position: absolute`, and an overflow box only clips
+ * absolute children if it is positioned; without it they stretched the whole page sideways (issue #8).
+ */
 export function Table({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className={cn("admin-table w-full text-sm", className)}>{children}</table>
     </div>
   );
