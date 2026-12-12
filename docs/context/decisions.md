@@ -485,3 +485,36 @@ rights handling, retention and breach steps. Full guide: `docs/context/complianc
   its original attributes. Account deletion depends on this; the E2E checks the cookie is gone.
 - **Not done:** deleting orders after 8 years (first due 2034); consent for marketing (none is sent); cookie banner
   (only the strictly necessary session cookie is set; there's no tracking).
+
+**D-082 · GST tax invoices and credit notes** (2026-12-12, v0.23.0, plan P5.2)
+- **When:** the tax invoice is issued as the order ships (status → SHIPPED, or straight to DELIVERED for hand delivery),
+  inside the same transaction as the status change. GST wants the invoice at or before the goods leave (s.31). An
+  order cancelled before shipping never gets one, so its refund needs no credit note; GST on advances for goods was
+  waived (notification 66/2017). Issuing at payment was rejected: every cancel-before-dispatch would need a credit note.
+- **No invoice, no shipping:** if an item has no HSN code or GST rate (copied onto the item at order time, else the
+  product's current values), shipping fails with a message naming the products (`TaxDataError`). A 0% or blank
+  invoice would be silently wrong. Staging's sample products need their GST box filled in (or a reseed) before
+  orders can be shipped there.
+- **Numbers:** `TBS/<FY>/00001` and `CN/<FY>/00001`, one series each per financial year (April–March, India time),
+  ≤16 characters (rule 46). Gapless and unique: the transaction locks the order row (`SELECT … FOR UPDATE`, so one
+  order's documents never race) and bumps `InvoiceCounter` with `INSERT … ON CONFLICT DO UPDATE … RETURNING`, which
+  holds the counter row until commit. A failure rolls the number back. Idempotent through `Invoice.key`
+  (`invoice:<orderId>`, `credit:<refundId>`). Undoing "shipped" and shipping again reuses the invoice.
+- **Maths** (`lib/gst.ts`, pure, unit-tested): prices include GST, so per line taxable = round(gross × 100 /
+  (100 + rate)) and tax = the rest. CGST/SGST halves when the ship-to state is the shop's (`business.state`,
+  Kerala), otherwise IGST. Delivery is part of a composite supply, taxed at the rate (and HSN) of the highest-value
+  line. Credit notes share the refunded amount across the invoice lines by value (largest remainder), capped at
+  what's left on the invoice. **For the accountant to confirm:** the delivery rule, the dispatch timing, and the rates.
+- **Credit notes:** one per *processed* refund on an invoiced order, issued after the refund settles (`sendRefund`,
+  `settleRefund`, `recordManualRefund` call `issueCreditNotes`, which never throws). A refund processed before the
+  invoice existed gets its credit note once the invoice is issued. The daily reconcile cron runs
+  `catchUpTaxDocuments()` for anything missed (and invoiced orders that shipped before v0.23.0).
+- **Frozen documents:** `Invoice.data` holds the whole document as printed (seller, buyer, lines, totals), so it never
+  changes when business details or products do. The amount columns copy its totals for the register. Rows are
+  never edited or deleted (FKs are RESTRICT) and are kept with the orders for 8 years.
+- **GSTIN:** printed as "[to be added]" until `business.gstin` is set, and it's now on the launch checklist. If the
+  shop turns out not to be GST-registered (under the ₹40 lakh threshold, selling only on its own site), the
+  documents need to become a plain invoice / bill of supply: a small change in `TaxDocumentSheet`. Ask the owner.
+- **Packing slip:** the old `InvoiceSheet` was a price list, not a tax invoice; it's now `PackingSlip` (bulk print).
+- **Not done:** B2B invoices with the buyer's GSTIN (no checkout field yet); e-invoicing/IRN (only above ₹5 crore
+  turnover); amount in words (not required).

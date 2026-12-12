@@ -53,6 +53,8 @@ test("another customer can't open that order, or the admin", async ({ page }) =>
   // The not-found page (sent as 200: the route streams behind its loading skeleton, D-045).
   await expect(page.getByText("This page could not be found.")).toBeVisible();
   await expect(page.getByText(orderNumber)).toHaveCount(0);
+  await page.goto(`${orderPath}/invoice`); // nor its tax invoice (D-082)
+  await expect(page.getByText("This page could not be found.")).toBeVisible();
 
   await page.goto("/admin");
   await expect(page).toHaveURL((u) => !u.pathname.startsWith("/admin"));
@@ -71,6 +73,13 @@ test("the admin sees the paid order and ships it", async ({ page }) => {
   await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
   await page.reload();
   await expect(page.getByText("Shipped").first()).toBeVisible();
+  // Shipping issued the GST tax invoice (D-082): Kerala → Kerala, so CGST + SGST.
+  await expect(page.getByRole("link", { name: /^TBS\/\d\d-\d\d\/\d{5}$/ })).toBeVisible();
+  await page.goto(`/admin/orders/${orderId}/invoice`);
+  await expect(page.getByText("Tax invoice", { exact: true })).toBeVisible();
+  await expect(page.getByText("Place of supply: Kerala (32)")).toBeVisible();
+  await expect(page.getByText("CGST", { exact: true })).toBeVisible();
+  await page.goto(`/admin/orders/${orderId}`);
 
   // Forms that stay on the page must finish (on production builds they hung on "Saving…" before v0.18.0, D-072).
   await page.getByPlaceholder("e.g. Customer asked for gift wrap").fill("Gift wrap please");
@@ -85,4 +94,11 @@ test("the customer sees it shipped, with tracking", async ({ browser }) => {
   await page.goto(orderPath);
   await expect(page.getByText("Shipped").first()).toBeVisible();
   await expect(page.getByText("E2E123456789")).toBeVisible();
+
+  // Their own tax invoice, from the order page.
+  await page.getByRole("link", { name: "Tax invoice" }).click();
+  await expect(page).toHaveURL(/\/invoice$/);
+  await expect(page.getByText("Tax invoice", { exact: true })).toBeVisible();
+  await expect(page.getByText(orderNumber, { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
 });

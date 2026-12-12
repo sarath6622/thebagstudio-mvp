@@ -16,6 +16,28 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.23.0",
+    date: "2026-12-12",
+    title: "GST tax invoices and credit notes",
+    summary: "Every order now gets a proper GST tax invoice when it ships, with its own number in a series that never skips, and every refund after that gets a credit note. Customers can print or save their invoice from their order. Before launch, each product needs its HSN code and GST rate, and the shop's GSTIN has to be filled in.",
+    added: [
+      "Tax invoice, issued automatically when an order is marked shipped (or delivered by hand). It shows the HSN code, taxable value and GST of each item: CGST + SGST for orders delivered in Kerala, IGST for the rest of India. Numbers run TBS/26-27/00001, 00002… and start again each April",
+      "Credit note for every refund on an order that has an invoice (numbered CN/26-27/00001…), showing which invoice it reduces and why",
+      "Customers: a \"Tax invoice\" link on their shipped orders, to print it or save it as a PDF",
+      "Products: HSN code and GST rate, in a new GST box in the product editor. An order can't be marked shipped until every item in it has both",
+      "Reports: a GST register with each month's invoices less credit notes (taxable value, GST, total), and a CSV per month for your accountant",
+      "Order page: a Tax invoice box listing the invoice and any credit notes",
+      "\"Ready for real customers?\" now lists products without an HSN code or GST rate, and the shop's GSTIN if it's missing",
+    ],
+    changed: [
+      "The order page's print button shows the packing slip until the order ships, then the tax invoice. Printing several orders at once from the orders list prints packing slips",
+      "Download my data now lists a customer's invoice and credit note numbers",
+    ],
+    fixed: [
+      "On phones, a long payment reference no longer pushes the order page wider than the screen",
+    ],
+  },
+  {
     version: "0.22.0",
     date: "2026-12-12",
     title: "Policies, contact details and control over your data",

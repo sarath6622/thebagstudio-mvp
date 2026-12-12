@@ -58,6 +58,8 @@ async function main() {
   console.log("Seeding…");
   await db.$transaction([
     db.reviewPhoto.deleteMany(), db.review.deleteMany(), db.cartItem.deleteMany(), db.orderItem.deleteMany(),
+    // Tax documents first (they point at orders and refunds); credit notes before the invoices they reduce.
+    db.invoice.deleteMany({ where: { kind: "credit_note" } }), db.invoice.deleteMany(), db.invoiceCounter.deleteMany(),
     db.refund.deleteMany(), db.payment.deleteMany(), db.paymentEvent.deleteMany(),
     db.order.deleteMany(), db.productImage.deleteMany(), db.product.deleteMany(), db.category.deleteMany(),
   ]);
@@ -79,6 +81,13 @@ async function main() {
     ? await Promise.all(reviewers.map((r) => db.user.upsert({ where: { phone: r.phone }, create: r, update: { name: r.name } })))
     : [];
 
+  // GST details (D-082) so sample orders can be shipped and invoiced. SAMPLE values: the owner's accountant gives the real ones.
+  const GST: Record<string, { hsnCode: string; gstRate: number }> = {
+    backpacks: { hsnCode: "4202", gstRate: 18 }, totes: { hsnCode: "4202", gstRate: 18 }, slings: { hsnCode: "4202", gstRate: 18 },
+    "laptop-bags": { hsnCode: "4202", gstRate: 18 }, duffels: { hsnCode: "4202", gstRate: 18 },
+    "steel-bottles": { hsnCode: "7323", gstRate: 5 }, "copper-bottles": { hsnCode: "7418", gstRate: 5 }, sippers: { hsnCode: "3924", gstRate: 5 },
+  };
+
   const now = Date.now();
   for (const [i, p] of products.entries()) {
     const slug = p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -87,7 +96,7 @@ async function main() {
       data: {
         name: p.name, slug, description: p.desc, brand: p.brand ?? "The Bag Studio", categoryId: catId[p.cat],
         price: p.price * 100, mrp: p.mrp * 100, stock: p.stock, color: p.color, material: p.material, capacity: p.capacity,
-        featured: !!p.featured, createdAt: new Date(now - i * 86_400_000),
+        featured: !!p.featured, createdAt: new Date(now - i * 86_400_000), ...GST[p.cat],
         images: { create: images.map((url, k) => ({ url, sortOrder: k })) },
       },
     });

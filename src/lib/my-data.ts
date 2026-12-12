@@ -31,6 +31,7 @@ export async function exportMyData(userId: string) {
         courier: true, trackingNumber: true,
         shipName: true, shipPhone: true, shipLine1: true, shipLine2: true, shipCity: true, shipState: true, shipPincode: true,
         items: { select: { name: true, price: true, quantity: true } },
+        invoices: { select: { kind: true, number: true, issuedAt: true, total: true } }, // tax invoices + credit notes (D-082)
         payments: { select: { amount: true, method: true, status: true, createdAt: true, providerPaymentId: true, refunds: { select: { amount: true, status: true, createdAt: true } } } },
       },
     }),

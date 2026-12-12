@@ -9,11 +9,13 @@ import { formatINR } from "@/lib/money";
 import { ImageViewer, type ViewerPhoto } from "./ImageViewer";
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/ui/Select";
+import { GST_RATES } from "@/lib/gst";
 
 type Cat = { id: string; name: string; children: { id: string; name: string }[] };
 type Product = {
   id: string; name: string; slug: string; description: string; brand: string; categoryId: string; price: number; mrp: number;
   stock: number; color: string | null; material: string | null; capacity: string | null; featured: boolean; active: boolean;
+  hsnCode: string | null; gstRate: number | null;
   images: { id: string; url: string }[];
 };
 export type ProductStats = { sold: number; revenue: number; orders: number; ratingAvg: number; ratingCount: number; hiddenReviews: number; lastSold: string | null };
@@ -220,6 +222,26 @@ export function ProductForm({ product, categories, suggestions, stats }: {
             </F>
           </Card>
 
+          <Card title="GST" subtitle="Printed on the tax invoice. Ask your accountant for both. Prices above include GST.">
+            <div className="grid grid-cols-2 gap-3">
+              <F label="HSN code">
+                <input name="hsnCode" defaultValue={product?.hsnCode ?? ""} inputMode="numeric" pattern="\d{4}(\d{2})?(\d{2})?" maxLength={8} placeholder="e.g. 4202" title="4, 6 or 8 digits" className="input" />
+              </F>
+              <F label="GST rate">
+                <Select
+                  size="lg"
+                  name="gstRate"
+                  aria-label="GST rate"
+                  placeholder="Not set"
+                  defaultValue={product?.gstRate != null ? String(product.gstRate) : ""}
+                  options={GST_RATES.map((r) => ({ value: String(r), label: `${r}%` }))}
+                />
+              </F>
+            </div>
+            {(!product?.hsnCode || product.gstRate == null) && (
+              <p className="text-xs text-gold-ink -mt-1">Orders with this product can&apos;t be shipped until both are set: the invoice needs them.</p>
+            )}
+          </Card>
 
           {stats && product && (
             <Card title="Sales">

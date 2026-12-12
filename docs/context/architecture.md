@@ -100,6 +100,28 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - **Retention:** `pruneSessions` (`lib/auth.ts`) and `pruneOtpCodes` (`lib/otp.ts`) use
   `policy.retention.loginRecordDays` (365), from the daily expire-orders cron.
 
+## GST invoices and credit notes (v0.23.0, D-082)
+- **`lib/gst.ts`** (pure): state codes, financial year, document numbers, `splitTax`, `invoiceLines` (delivery at the
+  principal line's rate), `creditLines` (pro rata), `byRate`, and the `TaxDocument` type stored on `Invoice.data`.
+- **`lib/invoices.ts`** (server-only):
+  - `issueInvoice(tx, orderId)`: called inside the status-change transaction in `actions/admin.ts`
+    (`updateOrderStatus` → SHIPPED/DELIVERED, `updateShipping` "Save & ship"). It locks the order row, returns
+    the existing invoice if there is one, throws `TaxDataError` if an item lacks HSN/rate, then takes the next
+    number from `InvoiceCounter` and writes the snapshot and an `OrderEvent`.
+  - `issueCreditNotes(orderId)`: never throws; called from `lib/refunds.ts` wherever a refund becomes processed.
+  - `catchUpTaxDocuments()`: from `/api/cron/reconcile` after the payment check.
+  - `readDocument(inv)` casts `data`.
+- **Schema:** `Product.hsnCode/gstRate`, the same pair on `OrderItem` (snapshot from `placeOrder`), `Invoice` (key,
+  kind, number, fy/seq, order, refund, againstId, amounts, data), `InvoiceCounter`. Seed and DB fixtures set GST
+  details; seed and `db:demo --clean` delete credit notes, then invoices, then counters before orders.
+- **Pages:** `components/TaxDocumentSheet.tsx` draws only from the snapshot. Admin `/admin/orders/[id]/invoice`;
+  customer `/orders/[id]/invoice` (ownership via `findFirst({ id, userId })`, own skeleton); a "Tax invoice" box on
+  the admin order page; a link on the customer's order page.
+- **Register:** `/admin/reports` "GST register" (monthly, net of credit notes) and `/admin/reports/gst?month=YYYY-MM`
+  (CSV, step-up + export limit + `audit("export.gst")`, one row per document per rate, credit notes negative).
+- **Launch checklist:** `/admin/team` adds active products without HSN/rate (a DB check, so not in `checkEnv`);
+  `missingBusinessDetails()` now includes the GSTIN.
+
 ## Security headers and CSP (v0.14.0, D-065)
 - `lib/csp.ts` (pure, edge-safe, tested) owns the policy: `buildCsp(nonce, { dev })`, `STATIC_SECURITY_HEADERS`. **New third-party script, frame, image host or API → add it to the lists at the top of `lib/csp.ts`, nowhere else.**
 - `next.config.ts` `headers()` adds HSTS (2 years, no preload), `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy` (payment only for us and Razorpay) to every response; `poweredByHeader: false`.
@@ -151,7 +173,8 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - `lib/admin-data.ts` `listParams(sp, sorts, fallback)` parses page/size/sort/dir against a whitelist. Products and customers are sorted and paginated in memory, which allows sorting by units sold or spend (fine at catalog and customer scale). Orders and reviews paginate in SQL.
 - `lib/admin-customers.ts` `customerRows()` is shared by the customers page and `/admin/customers/export`.
 - Dashboard (`app/admin/page.tsx`): `?range=7d|30d|90d` and `?chart=revenue|orders`. Uses `components/admin/charts.tsx`: `OrderFunnel` (funnel in the data blue with the last stage green, plus dropped counts with status dots; colour rules D-039), `RankList` (top-N rows with rank badge, value and share of total, no bars, D-040), `Panel`. `RevenueChart` takes `metric` and `height`.
-- Printing: `/admin/orders/[id]/invoice` and `/admin/orders/print?ids=` both render `InvoiceSheet` (`break-after-page`).
+- Printing: `/admin/orders/print?ids=` renders `PackingSlip` per order; `/admin/orders/[id]/invoice` renders the order's
+  tax invoice + credit notes (`TaxDocumentSheet`), or its packing slip before it ships (`break-after-page`).
 - **Order management (v0.4.0):**
   - `/admin/orders`: URL-driven filters `q` (order no. / name / phone digits), `status`, `from`/`to` (YYYY-MM-DD, IST), and `page` (25 per page). Status chips show counts from `groupBy`, ignoring the status filter. `lib/admin-data.ts` `orderWhere()` is the single filter builder shared with `/admin/orders/export` (a CSV route handler with a UTF-8 BOM for Excel and a formula-injection guard).
   - `/admin/orders/[id]` (layout per D-032):

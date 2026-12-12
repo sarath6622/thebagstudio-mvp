@@ -19,7 +19,9 @@ export type Business = {
   brand: string;
   legalName: string | null; // registered name of the business (proprietor / firm / company)
   address: string | null; // registered office address, one line per comma
-  gstin: string | null; // also needed for GST invoices (P5.2)
+  gstin: string | null; // printed on every tax invoice and credit note (P5.2, D-082)
+  /** Where the shop is registered: orders shipped inside it are charged CGST + SGST, anywhere else IGST. */
+  state: string; // one of STATES in lib/india.ts
   email: string | null; // customer care
   phone: string | null; // customer care, +91…
   hours: string;
@@ -31,6 +33,7 @@ export const business: Business = {
   legalName: null,
   address: null,
   gstin: null,
+  state: "Kerala",
   email: null,
   phone: null,
   hours: "Monday to Saturday, 10 am to 6 pm (India time)",
@@ -63,6 +66,7 @@ export function missingBusinessDetails(b: Business = business): string[] {
   const missing: string[] = [];
   if (!b.legalName) missing.push("legal name");
   if (!b.address) missing.push("registered address");
+  if (!b.gstin) missing.push("GSTIN (printed on tax invoices)");
   if (!b.email) missing.push("customer care email");
   if (!b.phone) missing.push("customer care phone");
   if (!b.grievanceOfficer.name) missing.push("grievance officer's name");

@@ -1,11 +1,11 @@
 import { db } from "@/lib/db";
-import { InvoiceSheet } from "@/components/admin/InvoiceSheet";
+import { PackingSlip } from "@/components/admin/PackingSlip";
 import { PrintButton } from "@/components/admin/PrintButton";
 import { requireAdmin } from "@/lib/auth";
 
 export const metadata = { title: "Packing slips" };
 
-/** Several invoices / packing slips at once (from the orders table's bulk actions), one per printed page. */
+/** Several packing slips at once (from the orders table's bulk actions), one per printed page. */
 export default async function PrintMany({ searchParams }: { searchParams: Promise<{ ids?: string }> }) {
   await requireAdmin(); // layouts don't re-run on client navigation: every admin page checks for itself
   const { ids = "" } = await searchParams;
@@ -18,7 +18,7 @@ export default async function PrintMany({ searchParams }: { searchParams: Promis
         <PrintButton />
       </div>
       {orders.length === 0 && <p className="text-sm text-muted">No orders selected.</p>}
-      {orders.map((o) => <InvoiceSheet key={o.id} order={o} />)}
+      {orders.map((o) => <PackingSlip key={o.id} order={o} />)}
     </div>
   );
 }

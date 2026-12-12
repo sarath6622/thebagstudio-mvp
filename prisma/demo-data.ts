@@ -92,6 +92,8 @@ async function clean() {
   const reviews = await db.review.findMany({ where: { userId: { in: ids } }, select: { productId: true } });
   const demoOrders = { OR: [{ number: { startsWith: ORDER_PREFIX } }, { userId: { in: ids } }] };
   // Ledger rows block order deletion (D-052), so remove the demo orders' money rows first.
+  await db.invoice.deleteMany({ where: { kind: "credit_note", order: demoOrders } }); // tax documents first (D-082)
+  await db.invoice.deleteMany({ where: { order: demoOrders } });
   await db.refund.deleteMany({ where: { payment: { order: demoOrders } } });
   await db.payment.deleteMany({ where: { order: demoOrders } });
   const o = await db.order.deleteMany({ where: demoOrders });

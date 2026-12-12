@@ -150,6 +150,10 @@ model Product {
   color       String? // filterable
   material    String? // filterable
   capacity    String? // e.g. "25L" for bags, "750ml" for bottles
+  /// GST (P5.2, D-082): HSN code (4–8 digits) and GST rate in percent, both from the shop's accountant. Copied onto
+  /// each order item when ordered; the tax invoice can't be issued while an item has neither.
+  hsnCode     String?
+  gstRate     Int?
   featured    Boolean        @default(false)
   active      Boolean        @default(true)
   ratingAvg   Float          @default(0)
@@ -266,6 +270,7 @@ model Order {
   items         OrderItem[]
   events        OrderEvent[]
   payments      Payment[]
+  invoices      Invoice[]
 
   @@index([status, createdAt])
   @@index([createdAt])
@@ -296,6 +301,8 @@ model OrderItem {
   price     Int
   quantity  Int
   image     String?
+  hsnCode   String? // snapshot of Product.hsnCode / gstRate at purchase time (D-082); null on orders from before v0.23.0
+  gstRate   Int?
 
   @@index([orderId]) // an order's items (every order page and list)
   @@index([productId]) // "has bought" (reviews), can this product be deleted
@@ -338,6 +345,7 @@ model Refund {
   error            String? // last failure reason from the gateway
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+  creditNote       Invoice?
 
   @@index([paymentId])
   @@index([status])
@@ -390,4 +398,45 @@ model ReconciliationRun {
   error      String?
 
   @@index([startedAt])
+}
+
+/// GST tax invoices and credit notes (P5.2, D-082). Issued, never edited or deleted (kept 8 years with the order).
+/// `data` is the whole document as printed (seller, buyer, lines, totals), so it reads the same even after the
+/// business details or the product change. The amount columns repeat its totals for the GST register.
+/// - invoice: one per order, when it ships. Number TBS/<FY>/00001.
+/// - credit_note: one per processed refund on an invoiced order. Number CN/<FY>/00001.
+model Invoice {
+  id            String   @id @default(cuid())
+  key           String   @unique // "invoice:<orderId>" | "credit:<refundId>": issuing twice is impossible
+  kind          String // invoice | credit_note
+  number        String   @unique
+  fy            String // financial year in India time, e.g. "26-27" (April–March)
+  seq           Int
+  issuedAt      DateTime @default(now())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refundId      String?  @unique
+  refund        Refund?  @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  againstId     String? // credit note → the invoice it reduces
+  against       Invoice? @relation("CreditNotes", fields: [againstId], references: [id], onDelete: Restrict)
+  creditNotes   Invoice[] @relation("CreditNotes")
+  placeOfSupply String // ship-to state
+  taxable       Int // paise
+  cgst          Int
+  sgst          Int
+  igst          Int
+  total         Int
+  data          Json
+
+  @@unique([kind, fy, seq])
+  @@index([orderId])
+  @@index([againstId])
+  @@index([issuedAt])
+}
+
+/// Next number per series and financial year (D-082), e.g. "invoice:26-27". Taken with a row lock inside the
+/// transaction that creates the document, so numbers have no gaps and no repeats.
+model InvoiceCounter {
+  key  String @id
+  last Int    @default(0)
 }

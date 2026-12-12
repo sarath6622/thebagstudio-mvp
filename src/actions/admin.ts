@@ -17,6 +17,8 @@ import { markOrderPaid } from "@/lib/mark-paid";
 import { RefundError, requestRefund, syncLedgerForStatus } from "@/lib/ledger";
 import { MANUAL_PROVIDERS, recordManualRefund, retryRefund, sendPendingRefunds, sendRefund } from "@/lib/refunds";
 import { reconcilePayments } from "@/lib/reconcile";
+import { issueInvoice } from "@/lib/invoices";
+import { GST_RATES, validHsn } from "@/lib/gst";
 import { audit } from "@/lib/audit";
 import { changes, describeChanges } from "@/lib/audit-diff";
 import { formatINR } from "@/lib/money";
@@ -50,6 +52,8 @@ const productSchema = z.object({
   color: z.string().trim().max(60).optional(),
   material: z.string().trim().max(60).optional(),
   capacity: z.string().trim().max(60).optional(),
+  hsnCode: z.string().trim().max(8).refine((s) => s === "" || validHsn(s), "HSN code should be 4, 6 or 8 digits").optional(),
+  gstRate: z.enum(["", ...GST_RATES.map(String)] as [string, ...string[]], { message: "Choose a GST rate" }).optional(),
   featured: z.literal("on").optional(),
   active: z.literal("on").optional(),
 });
@@ -93,13 +97,15 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
     color: blank(p.color),
     material: blank(p.material),
     capacity: blank(p.capacity),
+    hsnCode: blank(p.hsnCode),
+    gstRate: p.gstRate ? Number(p.gstRate) : null,
     featured: p.featured === "on",
     active: p.active === "on",
   };
 
   const imageNote = [newImages.length && `${newImages.length} photo(s) added`, removeIds.length && `${removeIds.length} removed`].filter(Boolean).join(", ");
   if (id) {
-    const before = await db.product.findUnique({ where: { id }, select: { name: true, description: true, brand: true, categoryId: true, price: true, mrp: true, stock: true, color: true, material: true, capacity: true, featured: true, active: true } });
+    const before = await db.product.findUnique({ where: { id }, select: { name: true, description: true, brand: true, categoryId: true, price: true, mrp: true, stock: true, color: true, material: true, capacity: true, hsnCode: true, gstRate: true, featured: true, active: true } });
     if (!before) return { error: "Product not found." };
     if (removeIds.length) await db.productImage.deleteMany({ where: { id: { in: removeIds }, productId: id } });
     const count = await db.productImage.count({ where: { productId: id } });
@@ -242,6 +248,8 @@ export async function updateOrderStatus(orderId: string, status: string, paidNot
       }
       // Money (D-052): delivered COD is collected; cancelling voids uncollected COD and refunds captured payments.
       await syncLedgerForStatus(tx, orderId, status, admin.id);
+      // GST (D-082): the tax invoice is issued as the goods leave; no invoice, no shipping.
+      if (status === "SHIPPED" || status === "DELIVERED") await issueInvoice(tx, orderId);
     });
   } catch (e) {
     if (e instanceof OutOfStockError) return { error: `Not enough stock of “${e.itemName}” to confirm this order.` };
@@ -295,7 +303,10 @@ export async function updateShipping(orderId: string, _: FormState, form: FormDa
       if (changed && trackingNumber) {
         await logOrderEvent(tx, orderId, { actor: "admin", message: `Tracking: ${[courier, trackingNumber].filter(Boolean).join(" · ")}` });
       }
-      if (ship) await transitionOrder(tx, { orderId, from: order.status, to: "SHIPPED", actor: "admin" });
+      if (ship) {
+        await transitionOrder(tx, { orderId, from: order.status, to: "SHIPPED", actor: "admin" });
+        await issueInvoice(tx, orderId); // GST (D-082)
+      }
     });
   } catch (e) {
     return { error: (e as Error).message };

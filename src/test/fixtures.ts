@@ -29,6 +29,8 @@ export async function makeProduct(opts: { stock?: number; price?: number; name?:
       price: opts.price ?? 1500_00,
       mrp: opts.price ?? 1500_00,
       stock: opts.stock ?? 10,
+      hsnCode: "4202", // GST details (D-082): without them an order can't be shipped
+      gstRate: 18,
     },
   });
 }
