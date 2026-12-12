@@ -32,6 +32,8 @@ model User {
   totpFailures    Int       @default(0)
   totpLockedUntil DateTime?
   backupCodes     BackupCode[]
+
+  @@index([role, createdAt]) // new customers per period (dashboard, reports)
 }
 
 /// One-time codes for an admin who lost their authenticator (D-060). Stored as an HMAC, shown once.
@@ -161,6 +163,8 @@ model ProductImage {
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   url       String
   sortOrder Int     @default(0)
+
+  @@index([productId, sortOrder]) // every product card loads its first image (D-079)
 }
 
 model Review {
@@ -178,6 +182,8 @@ model Review {
   photos    ReviewPhoto[]
 
   @@unique([productId, userId])
+  @@index([userId]) // removing a customer's data (cascade; P5.1 deletion requests)
+  @@index([createdAt]) // newest first: community page, admin reviews list
 }
 
 model ReviewPhoto {
@@ -185,6 +191,8 @@ model ReviewPhoto {
   reviewId String
   review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
   url      String
+
+  @@index([reviewId])
 }
 
 model CartItem {
@@ -209,6 +217,8 @@ model Address {
   city      String
   state     String
   pincode   String
+
+  @@index([userId]) // checkout's saved address
 }
 
 model Order {
@@ -252,6 +262,7 @@ model Order {
   @@index([status, createdAt])
   @@index([createdAt])
   @@index([status, reservedUntil])
+  @@index([userId, createdAt]) // "My orders", a customer's spend in the admin, "has bought" (D-079)
 }
 
 /// Order history shown on the admin order page: status changes, tracking updates, notes.
@@ -277,6 +288,9 @@ model OrderItem {
   price     Int
   quantity  Int
   image     String?
+
+  @@index([orderId]) // an order's items (every order page and list)
+  @@index([productId]) // "has bought" (reviews), can this product be deleted
 }
 
 /// Money ledger (D-052). One row per payment that reached us (or, for COD, is due). Append-only: rows are never

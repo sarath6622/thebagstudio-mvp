@@ -55,9 +55,9 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P3.2b | Upgrade to Next.js 16 (Next 15 security support ends 31 Jan 2027) | Ops | ☑ v0.19.0 |
 | P3.3 | CI on every PR + Dependabot + `npm audit` gate | Ops | ☑ v0.19.1 (local CI) |
 | P3.4 | Staging environment (Neon branch + Vercel preview with test keys) | Ops | ☑ v0.20.0 |
-| P3.5 | Uptime checks + health endpoint | Ops | ☑ |
-| P4.1 | Catalog caching (stop `force-dynamic` on hot pages) | Scale | ☑ |
-| P4.2 | DB connection pooling + query/index review under load | Scale | ☐ |
+| P3.5 | Uptime checks + health endpoint | Ops | ☑ 2026-12-12 · v0.20.1 · D-077 (Better Stack monitors still to create) |
+| P4.1 | Catalog caching (stop `force-dynamic` on hot pages) | Scale | ☑ 2026-12-12 · v0.21.0 · D-078 |
+| P4.2 | DB connection pooling + query/index review under load | Scale | ☑ 2026-12-12 · v0.21.1 · D-079 (search index and read replica not needed yet) |
 | P4.3 | Background job queue (SMS, emails, invoices, webhook processing, expiry) | Scale | ☐ |
 | P4.4 | Load test + flash-sale plan | Scale | ☐ |
 | P5.1 | Compliance: DPDP Act (privacy policy, consent, deletion), terms, refund policy | Launch | ☐ |
@@ -366,7 +366,8 @@ The key secret never reaches the browser; only the key id does.
   (on main + local-ci green + staging deployed + fast-forward; same rule in the pre-push hook). `APP_ENV` marks each copy
   (banner + noindex off production; live Razorpay keys and LAUNCHED refused off production). Previews use a Neon branch
   `preview` copied from staging (`npm run preview-db`). **For the live project (week of 2026-12-14):** new Vercel project
-  on the same repo with Production Branch = `production`, own Neon project, `APP_ENV=production`, own AUTH_SECRET/CRON_SECRET/
+  on the same repo with Production Branch = `production`, own Neon project **in `aws-ap-southeast-1` (Singapore) with the
+  Vercel project's Function Region set to `sin1`** (same region, near India; D-079), `APP_ENV=production`, own AUTH_SECRET/CRON_SECRET/
   Blob store, Razorpay webhook to the live URL; live keys only at P5.5.
 
 ### P3.5 Uptime + health
@@ -392,6 +393,10 @@ The key secret never reaches the browser; only the key id does.
 - Review indexes against real queries (orders by user, reviews by product, search). Add `pg_trgm` or full-text search for search.
   Move to Typesense/Algolia only past ~50k products.
 - Admin reports/dashboard: move to a read replica if they slow down the store.
+- **Done 2026-12-12 (v0.21.1, D-079):** Prisma on `@prisma/adapter-pg` with one pool per instance + `attachDatabasePool`
+  (Neon/Vercel's Fluid compute setup; pool 10, idle 5 s, connect 15 s, `lib/db-config.ts`). Nine foreign-key/sort indexes,
+  checked with EXPLAIN ANALYZE at 5,000 products / 100,000 orders (30–40 ms table scans → under 0.2 ms). Search
+  (0.4 ms at 5,000 products) and a read replica aren't needed yet; thresholds are in D-079. Live store: Neon Singapore + Vercel `sin1`.
 
 ### P4.3 Background jobs
 - Inngest or Upstash QStash (both work on Vercel). Move these into jobs: SMS sends, order emails/WhatsApp, invoice PDFs, webhook

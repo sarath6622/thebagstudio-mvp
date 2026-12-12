@@ -56,6 +56,14 @@
 - **Logout on a production build (390×844):** the account tab switches to log-in at once, and `/account` then
   redirects to login.
 
+## Shipped
+- Committed as `1a24465` and pushed to `main` on 2026-12-12 (pre-push `npm run ci` green).
+- **Staging check:**
+  - `/releases` shows 0.21.0.
+  - `/`, `/products`, `/products?category=bags`, `/community` and a product page all return 200.
+  - `/api/health` returns `{"status":"ok"}`.
+  - Warm page times were 0.4–1.4 s, too noisy to measure the cache; load testing is P4.4.
+
 ## Bugs found / gotchas
 - **`revalidatePath("/", "layout")` empties the data cache.** Every page carries the implicit tag `_N_T_/layout`,
   checked as a soft tag on every `unstable_cache` read. With the old calls, every add-to-cart would have reloaded the

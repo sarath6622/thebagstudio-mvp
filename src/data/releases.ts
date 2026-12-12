@@ -16,6 +16,17 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.21.1",
+    date: "2026-12-12",
+    title: "Order pages that stay fast as the shop grows",
+    summary: "Behind the scenes: the database can now find a customer's orders, addresses and reviews directly instead of reading through every order, and the shop's servers manage their database connections more carefully.",
+    changed: [
+      "My orders, checkout, the payment page and product pages for signed-in customers stay quick however many orders the shop has taken (in a test with 100,000 orders, looking up a customer's orders went from about 70 ms to under 1 ms)",
+      "The admin's order list, order pages, customer totals and dashboard counts also stay quick as orders build up",
+      "Database connections that are no longer needed are closed promptly, so busy periods are less likely to run out of them",
+    ],
+  },
+  {
     version: "0.21.0",
     date: "2026-12-12",
     title: "Faster pages that stay up when it's busy",
