@@ -6,7 +6,7 @@ if (process.env.TEST_DATABASE !== "1") {
 }
 
 // Next.js request-only APIs: there's no request in a test.
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn(), refresh: vi.fn(), unstable_cache: (fn: unknown) => fn }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: (fn: () => unknown) => void fn() }));
 
 // Payment code logs (and alerts) on purpose when it refuses money; keep test output readable.

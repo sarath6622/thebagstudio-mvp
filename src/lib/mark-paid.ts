@@ -182,6 +182,7 @@ export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResul
     throw e;
   }
   log.info("payments", "order paid", { orderNumber: order.number, orderId, amount, source, paymentId: input.reference });
-  revalidatePath("/", "layout");
+  revalidatePath(`/orders/${orderId}`); // only this order's pages: "/" would clear the store's data cache (D-078)
+  revalidatePath("/orders");
   return { ok: true, alreadyPaid: false };
 }

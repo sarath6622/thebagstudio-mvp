@@ -16,6 +16,20 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.21.0",
+    date: "2026-12-12",
+    title: "Faster pages that stay up when it's busy",
+    summary: "The shop now keeps a ready copy of its catalog, so busy days such as a sale put far less load on the database.",
+    changed: [
+      "The home page, product lists, product pages and community photos load from a ready copy of the catalog instead of asking the database on every visit",
+      "Changes you make in the admin (prices, photos, products shown or hidden, categories, stock) and new or hidden reviews show in the shop straight away",
+      "Stock on a product page is always current. On product cards in lists, \"Out of stock\" and star ratings can take up to a minute to catch up after an order or review; checkout always checks real stock, so nothing can be oversold",
+    ],
+    fixed: [
+      "Photos from reviews of hidden products no longer appear on the home page or the community page",
+    ],
+  },
+  {
     version: "0.20.1",
     date: "2026-12-12",
     title: "Find out when the shop is down",

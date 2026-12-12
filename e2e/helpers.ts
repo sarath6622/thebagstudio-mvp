@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { totpCode } from "../src/lib/totp";
 import { ADMIN_DEMO_PIN, ADMIN_PHONE, ADMIN_TOTP_SECRET } from "./constants";
@@ -28,13 +29,26 @@ export async function login(page: Page, phone: string, opts: { next?: string; na
   }
 }
 
-/** Admin login: phone code, then the authenticator code computed from the test admin's secret. */
+const ADMIN_STATE = "e2e/.auth/admin.json";
+
+/**
+ * Admin login: phone code, then the authenticator code computed from the test admin's secret.
+ * Specs share one admin session per run: a second login code for the same number within 30 s is refused
+ * (resend cooldown). A session saved by an earlier run points at a wiped database, so it falls back to logging in.
+ */
 export async function adminLogin(page: Page, next = "/admin") {
+  if (existsSync(ADMIN_STATE)) {
+    await page.context().addCookies(JSON.parse(readFileSync(ADMIN_STATE, "utf8")).cookies);
+    await page.goto(next);
+    if (new URL(page.url()).pathname.startsWith("/admin")) return;
+    await page.context().clearCookies();
+  }
   await login(page, ADMIN_PHONE, { next });
   await page.waitForURL(/\/login\/2fa/);
   await page.getByLabel("Authenticator code").fill(totpCode(ADMIN_TOTP_SECRET));
   await page.getByRole("button", { name: "Continue" }).click();
   await page.waitForURL((u) => u.pathname.startsWith("/admin"));
+  await page.context().storageState({ path: ADMIN_STATE });
 }
 
 /** From the product list, open the first product card (not a category or filter link). */

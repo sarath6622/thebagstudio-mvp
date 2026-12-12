@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { addToCartQty, setCartQty } from "@/lib/cart";
@@ -14,12 +14,12 @@ export async function addToCart(productId: string, quantity = 1) {
   if (!product || !product.active) return { ok: false, error: "Product unavailable" };
   if (product.stock < 1) return { ok: false, error: "Out of stock" };
   await addToCartQty(productId, Math.min(quantity, product.stock));
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
   return { ok: true };
 }
 
 export async function updateCartQty(productId: string, quantity: number) {
   parseArgs(z.object({ productId: zId, quantity: z.number().int().min(0).max(MAX_QTY) }), { productId, quantity });
   await setCartQty(productId, quantity);
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
 }

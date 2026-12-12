@@ -70,8 +70,8 @@ function baseWhere(f: Filters, catIds?: string[]): Prisma.ProductWhereInput {
   return where;
 }
 
-export async function searchProducts(sp: SearchParams) {
-  const f = parseFilters(sp);
+/** One page of products for parsed filters, with facets. Store pages call it through browseProducts (lib/storefront.ts), which caches it. */
+export async function queryProducts(f: Filters) {
   const catIds = await categoryIds(f.category);
   const base = baseWhere(f, catIds);
 
@@ -135,6 +135,7 @@ async function getFacets(base: Prisma.ProductWhereInput) {
 }
 export type Facets = Awaited<ReturnType<typeof getFacets>>;
 
+/** Live category tree for the admin. Store pages use the cached getStoreCategories (lib/storefront.ts). */
 export async function getCategories() {
   return db.category.findMany({
     where: { parentId: null },

@@ -56,7 +56,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P3.3 | CI on every PR + Dependabot + `npm audit` gate | Ops | ☑ v0.19.1 (local CI) |
 | P3.4 | Staging environment (Neon branch + Vercel preview with test keys) | Ops | ☑ v0.20.0 |
 | P3.5 | Uptime checks + health endpoint | Ops | ☑ |
-| P4.1 | Catalog caching (stop `force-dynamic` on hot pages) | Scale | ☐ |
+| P4.1 | Catalog caching (stop `force-dynamic` on hot pages) | Scale | ☑ |
 | P4.2 | DB connection pooling + query/index review under load | Scale | ☐ |
 | P4.3 | Background job queue (SMS, emails, invoices, webhook processing, expiry) | Scale | ☐ |
 | P4.4 | Load test + flash-sale plan | Scale | ☐ |
@@ -384,6 +384,7 @@ The key secret never reaches the browser; only the key id does.
   home/category/product pages cacheable: `unstable_cache`/`"use cache"` with tags (`product:<id>`, `catalog`) and
   `revalidateTag` from admin product actions and stock changes. Stock badges can be fetched fresh client-side or via a short cache.
   Keep `loading.tsx` skeletons (D-045).
+- **Done 2026-12-12 (v0.21.0, D-078):** data cache, not page cache (the CSP nonce makes every page per-request, so the client/streamed split wasn't needed). `src/lib/storefront.ts` (`unstable_cache`, tags `catalog` + `reviews`, 60 s / 5 min / 1 h), `catalogChanged()`/`reviewsChanged()` from admin and review actions, `refresh()` instead of `revalidatePath("/", "layout")` in customer actions, product-page stock live. Tests: `cache-codec.test.ts`, `cache-guard.test.ts`, `e2e/catalog-cache.spec.ts`. Card stock badges and ratings may lag 60 s (orders still check stock atomically).
 
 ### P4.2 Database
 - Use Neon's pooled URL for the app (already the `DATABASE_URL`/`DATABASE_URL_UNPOOLED` split) and check `connection_limit` for serverless.

@@ -7,6 +7,7 @@
  * Extra arguments go to Playwright (e.g. `npm run test:e2e -- --headed`).
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 
 let url = process.env.E2E_DATABASE_URL;
 if (!url) {
@@ -33,4 +34,6 @@ const run = (cmd, args) => {
 run("npx", ["prisma", "migrate", "deploy"]);
 run("npx", ["tsx", "--env-file-if-exists=.env", "prisma/seed.ts"]);
 run("npx", ["tsx", "--env-file-if-exists=.env", "e2e/setup-db.ts"]);
+// The store caches catalog data on disk (D-078); entries from an earlier run point at products the reseed replaced.
+for (const dir of [".next-e2e/cache/fetch-cache", ".next-e2e/dev/cache/fetch-cache"]) rmSync(dir, { recursive: true, force: true });
 run("npx", ["playwright", "test", ...process.argv.slice(2)]);

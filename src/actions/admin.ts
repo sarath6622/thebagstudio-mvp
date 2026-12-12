@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { hasRecentStepUp, requireAdmin } from "@/lib/auth";
 import { saveImages, uploadErrorMessage } from "@/lib/uploads";
 import { refreshRating } from "@/lib/catalog";
+import { catalogChanged, reviewsChanged } from "@/lib/storefront";
 import { slugify, ORDER_STATUS_LABEL, REVENUE_STATUSES } from "@/lib/utils";
 import { logOrderEvent } from "@/lib/order-events";
 import { canTransition, isOrderStatus, transitionError } from "@/lib/order-state";
@@ -126,7 +127,7 @@ export async function saveProduct(_: FormState, form: FormData): Promise<FormSta
     });
     await audit({ action: "product.create", entity: "product", entityId: created.id, summary: `Added product “${data.name}” at ${formatINR(data.price)}, stock ${data.stock}`, after: data });
   }
-  revalidatePath("/", "layout");
+  catalogChanged();
   redirect("/admin/products");
 }
 
@@ -145,7 +146,7 @@ export async function deleteProduct(id: string): Promise<FormState> {
       ? { action: "product.archive", entity: "product", entityId: id, summary: `Hid “${product.name}” from the store (it has orders, so it wasn't deleted)`, before: { active: product.active }, after: { active: false } }
       : { action: "product.delete", entity: "product", entityId: id, summary: `Deleted product “${product.name}”`, before: product },
   );
-  revalidatePath("/", "layout");
+  catalogChanged();
   return { ok: true };
 }
 
@@ -190,7 +191,7 @@ export async function saveCategory(_: FormState, form: FormData): Promise<FormSt
     const created = await db.category.create({ data });
     await audit({ action: "category.create", entity: "category", entityId: created.id, summary: `Added category “${data.name}”`, after: data });
   }
-  revalidatePath("/", "layout");
+  catalogChanged();
   return { ok: true };
 }
 
@@ -204,7 +205,7 @@ export async function deleteCategory(id: string): Promise<FormState> {
   if (products || children) return { error: "Move or delete its products and sub-categories first." };
   const cat = await db.category.delete({ where: { id } });
   await audit({ action: "category.delete", entity: "category", entityId: id, summary: `Deleted category “${cat.name}”`, before: { name: cat.name, slug: cat.slug } });
-  revalidatePath("/", "layout");
+  catalogChanged();
   return { ok: true };
 }
 
@@ -335,7 +336,7 @@ export async function updateStock(productId: string, stock: number): Promise<For
   if (before.stock !== stock) {
     await audit({ action: "product.stock", entity: "product", entityId: productId, summary: `Stock of “${before.name}”: ${before.stock} → ${stock}`, before: { stock: before.stock }, after: { stock } });
   }
-  revalidatePath("/", "layout");
+  catalogChanged();
   return { ok: true };
 }
 
@@ -351,9 +352,8 @@ export async function setReviewHidden(reviewId: string, hidden: boolean) {
   const review = await db.review.update({ where: { id: reviewId }, data: { hidden }, include: { product: true, user: { select: { name: true, phone: true } } } });
   await audit({ action: hidden ? "review.hide" : "review.show", entity: "review", entityId: reviewId, summary: `${hidden ? "Hid" : "Showed"} a ${review.rating}★ review by ${review.user.name ?? review.user.phone} on “${review.product.name}”`, after: { hidden } });
   await refreshRating(review.productId);
-  revalidatePath(`/products/${review.product.slug}`);
+  reviewsChanged();
   revalidatePath("/admin/reviews");
-  revalidatePath("/community");
 }
 
 export async function deleteReview(reviewId: string): Promise<FormState> {
@@ -367,9 +367,8 @@ export async function deleteReview(reviewId: string): Promise<FormState> {
     before: { rating: review.rating, title: review.title, body: review.body, userId: review.userId, productId: review.productId },
   });
   await refreshRating(review.productId);
-  revalidatePath(`/products/${review.product.slug}`);
+  reviewsChanged();
   revalidatePath("/admin/reviews");
-  revalidatePath("/community");
   return { ok: true };
 }
 
@@ -406,7 +405,7 @@ export async function setProductFlag(id: string, field: "active" | "featured", v
   parseArgs(z.object({ id: zId, field: z.enum(["active", "featured"]), value: z.boolean() }), { id, field, value });
   const p = await db.product.update({ where: { id }, data: { [field]: value }, select: { name: true } });
   await audit({ action: `product.${field}`, entity: "product", entityId: id, summary: `“${p.name}”: ${field === "active" ? (value ? "shown in store" : "hidden from store") : value ? "featured" : "no longer featured"}`, after: { [field]: value } });
-  revalidatePath("/", "layout");
+  catalogChanged();
   return { ok: true };
 }
 
@@ -423,14 +422,14 @@ export async function bulkProducts(ids: string[], op: "show" | "hide" | "feature
       else { await db.product.delete({ where: { id } }); deleted++; }
     }
     await audit({ action: "product.bulk_delete", entity: "product", summary: `Bulk delete: ${deleted} products deleted${archived ? `, ${archived} hidden instead (they have orders)` : ""}`, before: { ids: where.id.in } });
-    revalidatePath("/", "layout");
+    catalogChanged();
     return { ok: true, message: `${deleted} deleted${archived ? `, ${archived} hidden instead (they have orders)` : ""}.` };
   }
   const data = { show: { active: true }, hide: { active: false }, feature: { featured: true }, unfeature: { featured: false } }[op];
   const r = await db.product.updateMany({ where, data });
   const verb = { show: "shown in store", hide: "hidden from store", feature: "featured", unfeature: "unfeatured" }[op];
   await audit({ action: `product.bulk_${op}`, entity: "product", summary: `Bulk: ${r.count} ${r.count === 1 ? "product" : "products"} ${verb}`, after: { ids: where.id.in, ...data } });
-  revalidatePath("/", "layout");
+  catalogChanged();
   return { ok: true, message: `${r.count} ${r.count === 1 ? "product" : "products"} updated.` };
 }
 
@@ -448,7 +447,7 @@ export async function bulkReviews(ids: string[], op: "show" | "hide" | "delete")
     ...(op === "delete" ? { before: { reviews } } : { after: { ids: reviews.map((r) => r.id), hidden: op === "hide" } }),
   });
   for (const pid of new Set(reviews.map((r) => r.productId))) await refreshRating(pid);
-  revalidatePath("/", "layout");
+  reviewsChanged();
   return { ok: true, message: `${reviews.length} ${reviews.length === 1 ? "review" : "reviews"} ${op === "delete" ? "deleted" : op === "hide" ? "hidden" : "shown"}.` };
 }
 

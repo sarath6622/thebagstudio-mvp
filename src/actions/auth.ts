@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { db } from "@/lib/db";
 import { normalizePhone, isAdminPhone, maskPhone } from "@/lib/phone";
 import { issueOtp, verifyOtp } from "@/lib/otp";
@@ -97,13 +97,13 @@ export async function saveName(name: string) {
   if (typeof name !== "string") return { ok: false };
   const clean = name.trim().slice(0, 60);
   if (clean) await db.user.update({ where: { id: user.id }, data: { name: clean } });
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
   return { ok: true };
 }
 
 export async function logout() {
   await endSession();
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
   redirect("/");
 }
 
@@ -112,6 +112,6 @@ export async function logoutEverywhere() {
   const session = await getSession();
   if (session) await revokeSessions(session.uid);
   await endSession();
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
   redirect("/login");
 }

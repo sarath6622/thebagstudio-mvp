@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { reviewsChanged } from "@/lib/storefront";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/auth";
@@ -72,7 +72,6 @@ export async function submitReview(_: ReviewState, form: FormData): Promise<Revi
     });
   }
   await refreshRating(productId);
-  revalidatePath(`/products/${product.slug}`);
-  revalidatePath("/community");
+  reviewsChanged(); // the customer sees their review at once (D-078)
   return { ok: true };
 }

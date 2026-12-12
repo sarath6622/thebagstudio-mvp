@@ -1,19 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Camera } from "lucide-react";
-import { db } from "@/lib/db";
+import { getCommunityReviews } from "@/lib/storefront";
 import { Stars } from "@/components/Stars";
 
 export const metadata: Metadata = { title: "Community photos" };
-export const dynamic = "force-dynamic";
 
 export default async function CommunityPage() {
-  const reviews = await db.review.findMany({
-    where: { hidden: false, photos: { some: {} } },
-    include: { photos: true, user: true, product: true },
-    orderBy: { createdAt: "desc" },
-    take: 60,
-  });
+  const reviews = await getCommunityReviews(); // cached (D-078)
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:py-10">
       <h1 className="font-display text-2xl md:text-4xl font-bold">#CarriedWithTBS</h1>

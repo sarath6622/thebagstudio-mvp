@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -139,7 +139,7 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
     }
     throw e;
   }
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
 
   redirect(`/pay/${order.id}`);
 }
@@ -227,7 +227,7 @@ export async function cancelOrder(orderId: string) {
     // Paid in another tab a moment ago: don't cancel. The page reload shows the new status.
     if (!(e instanceof OrderTransitionError)) throw e;
   }
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
 }
 
 /** "Try again" on an expired order: take the stock again (if it's still there) and go back to payment. */
@@ -253,7 +253,7 @@ export async function retryOrder(orderId: string) {
       if (e instanceof OutOfStockError) redirect(`/orders/${orderId}?retry=soldout`);
       if (!(e instanceof OrderTransitionError)) throw e;
     }
-    revalidatePath("/", "layout");
+    refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
   }
   redirect(`/pay/${orderId}`);
 }
