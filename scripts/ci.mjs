@@ -14,7 +14,7 @@
  * Set TEST_DATABASE_URL (+ CI=true) to run the integration tests on a real Postgres, e.g. a Docker container,
  * for real concurrency in the race tests.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,15 +46,43 @@ const env = {
 };
 
 /** GitHub commit status "local-ci" (shown on the commit and on any PR containing it). Never fails the run. */
+function markCommit(sha, state, description) {
+  const repo = sh("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], { cwd: repoRoot });
+  sh("gh", ["api", `repos/${repo}/statuses/${sha}`, "-f", `state=${state}`, "-f", "context=local-ci", "-f", `description=${description.slice(0, 140)}`], { cwd: repoRoot });
+}
+
 function postStatus(state, description) {
   if (!statusSha) return;
+  // From the pre-push hook the commit isn't on GitHub yet (it's pushed after this script). A failed run stops the
+  // push, so there's nothing to mark; a passed one is marked by a background job once the commit arrives.
+  if (!pr) {
+    if (state !== "success") return;
+    spawn(process.execPath, [new URL(import.meta.url).pathname, "--mark-when-pushed", statusSha, description], { cwd: repoRoot, detached: true, stdio: "ignore" }).unref();
+    console.log(`\nGitHub: ${statusSha.slice(0, 7)} will be marked "success" (local-ci) once the push arrives.`);
+    return;
+  }
   try {
-    const repo = sh("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], { cwd: repoRoot });
-    sh("gh", ["api", `repos/${repo}/statuses/${statusSha}`, "-f", `state=${state}`, "-f", "context=local-ci", "-f", `description=${description.slice(0, 140)}`], { cwd: repoRoot });
+    markCommit(statusSha, state, description);
     console.log(`\nGitHub: marked ${statusSha.slice(0, 7)} "${state}" (local-ci).`);
   } catch (e) {
     console.log(`\n(Couldn't mark the commit on GitHub: ${String(e.message).split("\n")[0]}. The result above still stands.)`);
   }
+}
+
+// Background job started by postStatus: wait (up to 5 min) for the pushed commit to exist on GitHub, then mark it.
+if (args[0] === "--mark-when-pushed") {
+  const [, sha, description] = args;
+  const repo = sh("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], { cwd: repoRoot });
+  for (let i = 0; i < 60; i++) {
+    try {
+      sh("gh", ["api", `repos/${repo}/commits/${sha}`, "--jq", ".sha"], { cwd: repoRoot });
+      markCommit(sha, "success", description);
+      process.exit(0);
+    } catch {
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+  process.exit(1);
 }
 
 function cleanup() {
