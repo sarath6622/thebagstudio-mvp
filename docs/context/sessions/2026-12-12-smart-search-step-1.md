@@ -101,7 +101,7 @@
 ## Open
 - Shop-picked "goes well with" pairs (for products without sales yet) not built.
 - "bagpak" (two typos from backpack) finds nothing: spelling allowance for 6-letter words is 1.
-- Privacy notice (P5.1) must mention search and browsing history. Docker setup still awaiting approval.
+- ~~Privacy notice (P5.1) must mention search and browsing history.~~ Done at the second merge. ~~Docker setup awaiting approval.~~ Built (now D-086).
 
 ## Afterwards
 - Step 4 skipped at the user's request (search is instant at this size; options stay in the plan above).
@@ -130,3 +130,19 @@
 7. Forgotten searches shared one random id → `anonymiseSearches` gives each row its own; test.
 8. Cached bought-together/similar could show sold-out items → live stock on the product page (`withLiveStock`); test.
 - `product_views` migration edited (plain index instead of the unique one); drift 0 on a replayed DB. Local DB: the views table was empty, so its migration row was deleted, `ProductView` and `SearchEvent_userId_createdAt_idx` dropped, and `migrate deploy` reran it (anyone else who ran the branch: same three statements).
+
+## Committed and pushed
+- `e83e4e5` (merge + review fixes) pushed to the fork `hazeenababu369/thebagstudio-mvp` `feature/smart-search` ("yes commit and push it"); PR #7 updated. `npm run ci` green before the push (the pre-push hook only guards `main`).
+- The user posted a reply comment on PR #7 covering all 8 points, the lock-file fix and the migration-rename note.
+- Old commit messages keep pre-renumber versions (v0.16.0/v0.17.0, Docker "D-082"); left as is (rewording needs a force-push).
+
+## Owner merged main into the branch (2026-12-12)
+- sarath6622 pushed `63c4156` to the fork branch: merged `main` v0.23.0 (P5.2 GST invoices, D-082) and renumbered ours to v0.24/0.25/0.26, D-083–D-086 (note at the top of this file). Pulled locally with `--ff-only`; the save-memory notes were re-applied on top. `main` has 2 newer commits not yet in the branch (`713dbe3` journey suite + GitHub issue framework, `8fcb354` regenerated package-lock).
+
+## Open items (as of 2026-12-12)
+- **Waiting on the owner (sarath6622):** re-review of PR #7, and "Authorize" on the Vercel bot comment — the red ✗ on `7c37655`/`e83e4e5` is Vercel "Authorization required to deploy" (fork PRs), not a code failure. Then merge to `main` (deploys staging).
+- PR title still says "v0.22–0.24"; after the owner's renumber it should read "v0.24–0.26".
+- If the owner leaves more comments, fix on `feature/smart-search` and push to the `fork` remote again (no force-push).
+- After merge: anyone whose DB ran the old migration names needs the fix SQL above; staging/production never had them.
+- Backups `backup/smart-search-before-merge` and `-2` (local only) can be deleted once PR #7 is merged.
+- No `gh` CLI on this machine; public status checks can be read with `curl https://api.github.com/repos/sarath6622/thebagstudio-mvp/commits/<sha>/status`.
