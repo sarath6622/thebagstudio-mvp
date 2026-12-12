@@ -16,6 +16,14 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.23.1",
+    date: "2026-12-12",
+    title: "Admin tables fit the screen on phones",
+    fixed: [
+      "Admin on phones and tablets: the Products, Orders, Customers, Reviews and Categories pages no longer slide sideways. Only the table scrolls inside its card, so taps land where you expect",
+    ],
+  },
+  {
     version: "0.23.0",
     date: "2026-12-12",
     title: "GST tax invoices and credit notes",
@@ -35,7 +43,6 @@ export const releases: Release[] = [
     ],
     fixed: [
       "On phones, a long payment reference no longer pushes the order page wider than the screen",
-      "Admin on phones and tablets: the Products, Orders, Customers, Reviews and Categories pages no longer slide sideways. Only the table scrolls inside its card, so taps land where you expect",
     ],
   },
   {
