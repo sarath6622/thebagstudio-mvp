@@ -16,6 +16,16 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.19.1",
+    date: "2026-12-12",
+    title: "Every update is checked in full before it goes live",
+    summary: "Behind the scenes: before any change reaches the shop, the whole set of automatic checks now has to pass, including a test purchase on a phone-sized screen.",
+    changed: [
+      "An update can only go live after the automatic checks pass: logging in, buying, paying and shipping on a phone-sized screen, stock never oversold, payments never counted twice, and database changes complete",
+      "Security fixes for the shop's building blocks are proposed automatically as soon as they're published, and updated parts are bundled into one weekly review",
+    ],
+  },
+  {
     version: "0.19.0",
     date: "2026-12-12",
     title: "Shop moved to the newest supported version of its framework",

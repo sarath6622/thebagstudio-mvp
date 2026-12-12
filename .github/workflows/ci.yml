@@ -1,0 +1,129 @@
+# CI on GitHub (plan P3.3, D-075). MANUAL ONLY: the owner runs CI locally (`npm run ci`, enforced by the
+# pre-push hook for main), so this never starts by itself and uses no Actions minutes. It runs the same steps
+# as scripts/ci.mjs (real Postgres 17 instead of prisma dev). Start it from the Actions tab ("Run workflow"),
+# or switch it on for every PR/push by uncommenting the triggers below (public repos: standard runners are free).
+#   checks:   prisma validate, typecheck, lint, unit tests, npm audit (high+)
+#   database: migrations replayed into an empty Postgres must match schema.prisma (D-066), integration tests
+#   e2e:      the buying journey in a browser against a production build (CSP enforced)
+# Every database is a throwaway service container. No real keys: test gateway, on-screen codes, per-run AUTH_SECRET.
+name: CI
+
+on:
+  workflow_dispatch:
+  # pull_request:
+  # push:
+  #   branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+  # Prisma reads these at install (postinstall: prisma generate) and validate; no database is contacted.
+  DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+  DATABASE_URL_UNPOOLED: postgresql://ci:ci@localhost:5432/ci
+  NEXT_TELEMETRY_DISABLED: "1"
+  PRISMA_HIDE_UPDATE_MESSAGE: "1"
+
+jobs:
+  checks:
+    name: Checks (types, lint, unit, audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Prisma schema is valid
+        run: npx prisma validate
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: No high or critical advisories in dependencies
+        run: npm audit --audit-level=high
+
+  database:
+    name: Migrations + integration tests (Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CI: "true"
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      AUTH_SECRET: ci-only-${{ github.run_id }}-${{ github.run_attempt }}-not-a-real-secret
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Apply every migration to an empty database
+        run: npx prisma migrate deploy
+      - name: Migrations match schema.prisma (no drift)
+        run: |
+          if ! npx prisma migrate diff --from-url "$TEST_DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code; then
+            echo "::error::The migrations don't produce schema.prisma. Run 'npm run db:migrate -- --name <change>' and check the new migration.sql has real SQL (D-066)."
+            exit 1
+          fi
+      - name: Integration tests (real Postgres, real concurrency)
+        run: npm run test:db
+
+  e2e:
+    name: E2E (production build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CI: "true"
+      E2E_SERVER: prod
+      E2E_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      AUTH_SECRET: ci-only-${{ github.run_id }}-${{ github.run_attempt }}-not-a-real-secret
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests against a production build
+        run: npm run test:e2e
+      - name: Keep the report and traces when something fails
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

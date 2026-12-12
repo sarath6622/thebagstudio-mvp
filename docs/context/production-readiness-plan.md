@@ -53,7 +53,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P3.1 | Error tracking (Sentry) + structured logs + alerts | Ops | ☑ 2026-12-12 · v0.17.0 · D-071 (needs the Sentry DSN / ALERT_WEBHOOK_URL in Vercel: docs/context/monitoring-setup.md) |
 | P3.2 | Tests: unit (state machine, pricing, payments) + E2E checkout | Ops | ☑ 2026-12-12 · v0.18.0 · D-073 (found and worked around the "Saving…" hang, D-072) |
 | P3.2b | Upgrade to Next.js 16 (Next 15 security support ends 31 Jan 2027) | Ops | ☑ v0.19.0 |
-| P3.3 | CI on every PR + Dependabot + `npm audit` gate | Ops | ☐ |
+| P3.3 | CI on every PR + Dependabot + `npm audit` gate | Ops | ☑ v0.19.1 (local CI) |
 | P3.4 | Staging environment (Neon branch + Vercel preview with test keys) | Ops | ☐ |
 | P3.5 | Uptime checks + health endpoint | Ops | ☐ |
 | P4.1 | Catalog caching (stop `force-dynamic` on hot pages) | Scale | ☐ |
@@ -352,6 +352,11 @@ The key secret never reaches the browser; only the key id does.
   `npx playwright install --with-deps chromium`.
 - Dependabot (or Renovate) for npm, grouped weekly, with security updates immediately. Patch Next/React/Prisma security advisories the same day.
 - Branch protection on `main` (CI must pass). Work moves to PRs, because pushing `main` deploys to production.
+- **Done 2026-12-12 (v0.19.1, D-075), changed with the owner:** CI runs locally, not on GitHub runners: `npm run ci` (all
+  checks incl. migration drift, integration, prod E2E), enforced by a pre-push hook on `main`; `npm run ci -- --pr <n>`
+  checks a PR in a clean copy and marks it `local-ci` on GitHub. The Actions workflow exists but is manual-only. No branch
+  protection (the owner merges every PR). Dependabot weekly/grouped + security updates. `npm audit` at 0 (vitest 4 +
+  overrides). Prisma 7 (removes the overrides) is a future upgrade.
 
 ### P3.4 Staging
 - A Vercel preview environment wired to a Neon **branch** database, with Razorpay test keys, `OTP_DEV_MODE=true` (allowed there only),

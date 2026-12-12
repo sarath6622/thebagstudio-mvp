@@ -1,6 +1,6 @@
 {
   "name": "thebagstudio-mvp",
-  "version": "0.19.0",
+  "version": "0.19.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -16,9 +16,11 @@
     "db:studio": "prisma studio",
     "admin:code": "tsx --env-file=.env prisma/admin-code.ts",
     "postinstall": "prisma generate",
+    "prepare": "node scripts/install-hooks.mjs",
     "test": "vitest run",
     "test:db": "node scripts/test-db.mjs",
-    "test:e2e": "node scripts/test-e2e.mjs"
+    "test:e2e": "node scripts/test-e2e.mjs",
+    "ci": "node scripts/ci.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -48,9 +50,18 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "^4.6.7"
+    },
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.2",
+      "effect": "^3.22.6"
+    }
   }
 }
