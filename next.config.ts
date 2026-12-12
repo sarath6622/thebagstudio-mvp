@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "4mb" },
   },
   poweredByHeader: false,
-  // Security headers on every response (D-065). The CSP is added per page by middleware (it needs a nonce).
+  // Security headers on every response (D-065). The CSP is added per page by the proxy (src/proxy.ts) (it needs a nonce).
   async headers() {
     return [{ source: "/:path*", headers: STATIC_SECURITY_HEADERS }];
   },
@@ -28,6 +28,4 @@ export default withSentryConfig(nextConfig, {
   sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN, delete: true }, // uploaded to Sentry, not served to visitors
   // Errors only: drop tracing, replay and debug code from the bundles (D-071).
   bundleSizeOptimizations: { excludeDebugStatements: true, excludeTracing: true, excludeReplayIframe: true, excludeReplayShadowDom: true, excludeReplayWorker: true },
-  // Middleware errors still reach Sentry through onRequestError; wrapping it only made the edge bundle bigger.
-  webpack: { autoInstrumentMiddleware: false },
 });

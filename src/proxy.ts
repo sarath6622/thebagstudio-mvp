@@ -5,14 +5,14 @@ import { buildCsp, cspHeaderName, newNonce } from "@/lib/csp";
 const USER_ROUTES = ["/account", "/orders", "/checkout", "/pay"];
 
 /**
- * Runs on every page (not on static files, images or API routes):
+ * The proxy (called middleware before Next 16) runs on every page (not on static files, images or API routes):
  * 1. Content Security Policy with a fresh nonce per request (D-065). Next.js reads the nonce from the
  *    request header and adds it to its own scripts.
  * 2. A cheap redirect only (D-059, D-064): no session cookie on a signed-in route → login. Whether the session
  *    is valid and whether the user is an admin is checked against the database by the pages and actions
  *    themselves (requireUser / requireAdmin), which never trust this.
  */
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const needsUser = pathname.startsWith("/admin") || USER_ROUTES.some((p) => pathname === p || pathname.startsWith(p + "/"));
   if (needsUser && !req.cookies.get(SESSION_COOKIE)?.value) {

@@ -16,6 +16,19 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.19.0",
+    date: "2026-12-12",
+    title: "Shop moved to the newest supported version of its framework",
+    summary: "The shop now runs on Next.js 16, which keeps getting security fixes after January 2027 (the version we used stops then). Nothing changes in how the shop or the admin works.",
+    changed: [
+      "The shop runs on Next.js 16 and React 19.3. Security fixes for the previous version end on 31 January 2027; this one is supported well beyond that",
+      "Pages load about 30 kB more code on the first visit (around a fifth more), the cost of the new version's faster page-to-page navigation",
+    ],
+    fixed: [
+      "The cause of buttons that could stay on \"Saving…\" after a save is now fixed inside the framework, not only worked around. This also covers shop pages such as the cart and your account, where it could still happen now and then",
+    ],
+  },
+  {
     version: "0.18.0",
     date: "2026-12-12",
     title: "Admin saves finish properly, and automatic checks",

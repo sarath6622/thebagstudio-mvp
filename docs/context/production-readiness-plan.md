@@ -52,7 +52,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P2.10 | Show all times in India time (server renders UTC on Vercel; format with `timeZone: "Asia/Kolkata"`) | Correctness | ☑ 2026-12-12 · v0.16.1 · D-070 |
 | P3.1 | Error tracking (Sentry) + structured logs + alerts | Ops | ☑ 2026-12-12 · v0.17.0 · D-071 (needs the Sentry DSN / ALERT_WEBHOOK_URL in Vercel: docs/context/monitoring-setup.md) |
 | P3.2 | Tests: unit (state machine, pricing, payments) + E2E checkout | Ops | ☑ 2026-12-12 · v0.18.0 · D-073 (found and worked around the "Saving…" hang, D-072) |
-| P3.2b | Upgrade to Next.js 16 (Next 15 security support ends 31 Jan 2027) | Ops | ☐ |
+| P3.2b | Upgrade to Next.js 16 (Next 15 security support ends 31 Jan 2027) | Ops | ☑ v0.19.0 |
 | P3.3 | CI on every PR + Dependabot + `npm audit` gate | Ops | ☐ |
 | P3.4 | Staging environment (Neon branch + Vercel preview with test keys) | Ops | ☐ |
 | P3.5 | Uptime checks + health endpoint | Ops | ☐ |
@@ -339,6 +339,10 @@ The key secret never reaches the browser; only the key id does.
   (2FA, refunds, reports) and a Razorpay test payment by hand; check the bundle size and CSP (no violations).
 - **Then:** undo the D-072 workaround if wanted (root `loading.tsx`, skeletons for checkout/pay/login/admin) and keep
   the E2E admin test as the check.
+- **Done 2026-12-12 (v0.19.0, D-074):** Next 16.5.1 + React 19.3.1; `middleware.ts` → `proxy.ts` (Node runtime; Sentry edge
+  config removed); Turbopack builds; ESLint native flat config (React Compiler rules as warnings). All test layers pass,
+  dev and production build; admin 2FA, reports, a Razorpay test payment and refund checked by hand. Hang confirmed fixed
+  with a root `loading.tsx` restored; the D-072 layout kept for now. First-load JS +30 kB gz (framework).
 
 ### P3.3 CI + dependency hygiene
 - GitHub Actions on every PR and on `main`: install, `prisma validate`, `tsc --noEmit`, lint, unit tests, `prisma migrate diff` check,
