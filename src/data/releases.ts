@@ -35,6 +35,7 @@ export const releases: Release[] = [
     ],
     fixed: [
       "On phones, a long payment reference no longer pushes the order page wider than the screen",
+      "Admin on phones and tablets: the Products, Orders, Customers, Reviews and Categories pages no longer slide sideways. Only the table scrolls inside its card, so taps land where you expect",
     ],
   },
   {
