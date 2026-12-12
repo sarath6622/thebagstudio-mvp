@@ -5,6 +5,8 @@ import { formatINR } from "./money";
 import { logOrderEvent } from "./order-events";
 import { DummyGateway, gateway, type NormalizedRefund, type PaymentGateway } from "./payments";
 import { RefundError, refundable } from "./ledger";
+import { alert } from "./alerts";
+import { log } from "./log";
 
 /**
  * Sending refunds (D-057). A Refund row is created first (ledger.requestRefund), then sent here, outside
@@ -48,7 +50,7 @@ export async function sendRefund(refundId: string): Promise<SendResult> {
     res = earlier ?? (await gw.refund(p.providerPaymentId, r.amount, { reason: r.reason, ref: r.id }));
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
-    console.error(`[payments] refund ${r.id} (${formatINR(r.amount)} of ${p.providerPaymentId}) not sent: ${error}`);
+    await alert("refund_failed", `A refund of ${formatINR(r.amount)} couldn't be sent to the gateway; it's on the dashboard's "Refunds to check".`, { refundId: r.id, orderId: p.orderId, paymentId: p.providerPaymentId, error });
     // Unsent: release the claim so it can be retried (the check above stops a double refund if it did reach the gateway).
     await db.refund.update({ where: { id: r.id }, data: { sentAt: null, error: error.slice(0, 500) } });
     return { ok: false, error };
@@ -64,6 +66,7 @@ export async function sendRefund(refundId: string): Promise<SendResult> {
       error: status === "failed" ? "The gateway couldn't process this refund." : null,
     },
   });
+  if (status === "failed") await alert("refund_failed", `The gateway refused a refund of ${formatINR(r.amount)}; retry it from the order's Payment box.`, { refundId: r.id, orderId: p.orderId, paymentId: p.providerPaymentId, gatewayRefundId: res.providerRefundId });
   await logOrderEvent(db, p.orderId, {
     actor: "system",
     message:
@@ -104,7 +107,7 @@ export async function settleRefund(provider: string, r: NormalizedRefund): Promi
     (await db.refund.findUnique({ where: { providerRefundId: r.providerRefundId }, include: { payment: { select: { orderId: true } } } })) ??
     (r.ref ? await db.refund.findUnique({ where: { id: r.ref }, include: { payment: { select: { orderId: true } } } }) : null);
   if (!row) {
-    console.warn(`[payments] ${provider} refund ${r.providerRefundId} (payment ${r.providerPaymentId}) wasn't made from the store`);
+    log.warn("payments", "refund wasn't made from the store", { provider, gatewayRefundId: r.providerRefundId, paymentId: r.providerPaymentId });
     return "refund not made from the store";
   }
   // An earlier attempt of a refund that was retried as a new gateway refund: not this row's money.
@@ -120,6 +123,7 @@ export async function settleRefund(provider: string, r: NormalizedRefund): Promi
     },
   });
   if (!res.count) return "refund already updated";
+  if (status === "failed") await alert("refund_failed", `The gateway reports a refund of ${formatINR(row.amount)} failed; retry it from the order's Payment box.`, { refundId: row.id, orderId: row.payment.orderId, gatewayRefundId: r.providerRefundId });
   await logOrderEvent(db, row.payment.orderId, {
     actor: "system",
     message:

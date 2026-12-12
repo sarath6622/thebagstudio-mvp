@@ -1,5 +1,7 @@
 import "server-only";
 import { isLaunched } from "./env";
+import { log } from "./log";
+import { maskPhoneForLog } from "./redact";
 
 /**
  * SMS provider for OTPs, chosen by SMS_PROVIDER:
@@ -24,7 +26,10 @@ const required = (key: string) => {
 class ConsoleSmsProvider implements SmsProvider {
   name = "console";
   async sendOtp(phone: string, code: string) {
-    console.log(`[sms:console] OTP for ${phone}: ${code}`);
+    // The code is printed only on a developer's machine. On Vercel (QA, production) logs are kept and searchable,
+    // so the code never goes there (D-071); demo mode shows it on screen instead.
+    if (process.env.VERCEL) log.info("sms:console", "login code not sent (SMS_PROVIDER=console)", { phone });
+    else console.log(`[sms:console] OTP for ${maskPhoneForLog(phone)}: ${code}`);
   }
 }
 

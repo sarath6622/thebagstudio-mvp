@@ -1,7 +1,9 @@
 import "server-only";
-import { istDayStart, istYmd } from "./admin-data";
+import { istDayStart, istYmd } from "./dates";
 import { ipNetwork } from "./client-ip";
 import { hitKey, limitPer, peekKey, waitText } from "./rate-limit";
+import { alert } from "./alerts";
+import { log } from "./log";
 
 /**
  * Limits on login codes (D-062, plan P2.4), on top of the per-phone ones in otp.ts (5 per 15 min, 30 s apart).
@@ -38,7 +40,7 @@ export async function checkSendLimits(ip: string | null): Promise<Verdict> {
   ]);
   const refused = results.find((r) => !r.ok);
   if (refused) {
-    console.warn(`[otp] send refused for ${ip}: ${refused.count}/${refused.limit}`);
+    log.warn("otp", "send refused for this network", { ip, count: refused.count, limit: refused.limit });
     return { ok: false, error: `Too many login codes from this network. Please try again in ${waitText(refused.retryAfterSec)}.` };
   }
   return { ok: true };
@@ -50,7 +52,7 @@ export async function countDailySend(staff: boolean): Promise<Verdict> {
   const nextMidnight = new Date(istDayStart(istYmd(now)).getTime() + 24 * HOUR * 1000);
   const r = await hitKey(globalKey(now), otpDailyCap(), nextMidnight);
   if (r.ok || staff) return { ok: true };
-  if (r.count === r.limit + 1) console.error(`[otp] daily cap of ${r.limit} login codes reached; sending paused until midnight IST`);
+  if (r.count === r.limit + 1) await alert("otp_cap", `The store sent its ${r.limit} login codes for today (OTP_DAILY_CAP). Customers can't log in until midnight India time; staff still can.`, { count: r.limit });
   return { ok: false, error: "We can't send login codes right now. Please try again later today." };
 }
 

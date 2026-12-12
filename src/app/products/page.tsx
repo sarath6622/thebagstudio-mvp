@@ -1,22 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { searchProducts, type SearchParams } from "@/lib/catalog";
-import { db } from "@/lib/db";
+import { parseFilters, type SearchParams } from "@/lib/catalog";
+import { browseProducts, getStoreCategories } from "@/lib/storefront";
 import { ProductCard } from "@/components/ProductCard";
 import { FilterPanel } from "@/components/filters/FilterPanel";
 import { MobileFilterBar } from "@/components/filters/MobileFilterBar";
 import { ActiveFilters } from "@/components/filters/ActiveFilters";
 import { SortSelect } from "@/components/filters/SortSelect";
 import { SearchLog } from "@/components/SearchLog";
-import { getCategories } from "@/lib/catalog";
+import { hitLimit, requestIp } from "@/lib/limits";
 
 export const metadata: Metadata = { title: "Shop" };
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
-  const [result, categories] = await Promise.all([searchProducts(sp), getCategories()]);
-  const { filters: f, search, products, total, facets, pages } = result;
-  const current = f.category ? await db.category.findUnique({ where: { slug: f.category } }) : null;
+  // Searches are limited per connection (D-069); past the limit the page shows the catalog without the search.
+  const q = Array.isArray(sp.q) ? sp.q[0] : sp.q;
+  const searchLimited = !!q?.trim() && !(await hitLimit("search", await requestIp())).ok;
+  const f = parseFilters(searchLimited ? { ...sp, q: undefined } : sp);
+  // Browsing is cached, searches aren't (D-078).
+  const [{ search, products, total, facets, pages }, categories] = await Promise.all([browseProducts(f), getStoreCategories()]);
+  const current = categories.flatMap((c) => [c, ...c.children]).find((c) => c.slug === f.category);
   const shownQuery = search?.corrected ?? f.q;
   const heading = f.q ? `Results for “${shownQuery}”` : current?.name ?? "All products";
   const hasFilters = ["category", "minPrice", "maxPrice", "rating", "color", "material", "capacity", "brand", "inStock"].some((k) => sp[k]);
@@ -29,6 +33,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl md:text-3xl font-bold">{heading}</h1>
+          {searchLimited && (
+            <p className="text-sm text-gold-ink mt-1" role="status">Lots of searches from your connection just now. Try your search again in a minute; here&apos;s everything meanwhile.</p>
+          )}
           <p className="text-sm text-muted mt-0.5">
             {total} {total === 1 ? "item" : "items"}
           </p>

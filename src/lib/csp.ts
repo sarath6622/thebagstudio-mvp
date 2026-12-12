@@ -1,5 +1,5 @@
 /**
- * Content Security Policy (D-065, plan P2.7). Edge-safe and pure: middleware builds one per request with a
+ * Content Security Policy (D-065, plan P2.7). Pure: the proxy (src/proxy.ts) builds one per request with a
  * fresh nonce. Next.js reads the nonce from the request's CSP header and puts it on its own scripts;
  * `'strict-dynamic'` then lets those scripts add Razorpay Checkout and Cloudflare Turnstile
  * (both are injected by our code with createElement), and nothing else. An injected `<script>` in HTML has
@@ -49,7 +49,7 @@ export function newNonce(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-/** Headers for every response (next.config.ts). The CSP itself comes from middleware (it needs a nonce). */
+/** Headers for every response (next.config.ts). The CSP itself comes from the proxy (it needs a nonce). */
 export const STATIC_SECURITY_HEADERS = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }, // 2 years; no preload until the real domain is settled
   { key: "X-Content-Type-Options", value: "nosniff" },

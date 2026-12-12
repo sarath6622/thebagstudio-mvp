@@ -16,7 +16,7 @@ import {
 import { getPopularity, getSearchTerms, isHidden, resetPopularityCaches, type Popularity } from "./search-popularity";
 
 /**
- * Product search (D-069): used by the results page (lib/catalog.ts) and the suggestions while typing
+ * Product search (D-079): used by the results page (lib/catalog.ts) and the suggestions while typing
  * (/api/search/suggest). Postgres full-text search does the matching and ranking; spelling fixes, synonyms
  * and suggested searches come from the shop's own words (lib/search-text.ts), loaded here and cached briefly.
  * No extension or extra column is needed. At a few thousand products this is still a few milliseconds;

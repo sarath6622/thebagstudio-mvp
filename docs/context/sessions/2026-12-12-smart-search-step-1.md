@@ -1,5 +1,7 @@
 # 2026-12-12 · Smart search, step 1 (v0.16.0, branch `feature/smart-search`)
 
+> **Renumbered at merge:** this branch was merged with `origin/main` (v0.16.0–v0.21.0 there: P2.9–P4.1). Step 1 shipped as **v0.22.0 / D-079**, step 2 as **v0.23.0 / D-080**; older numbers below were the branch's. `searchProducts(sp)` is now `queryProducts(parseFilters(sp))`, searches skip the store cache, and the home Bestsellers rail is built inside the cached `getHomeProducts`.
+
 ## Asked
 - Set up the project on a fresh clone (done: `npm install`, `.env` from the example with a new `AUTH_SECRET`, `npm run db:local`, `prisma migrate deploy`, seed). `npm run db:seed` fails on a fresh clone because `tsx` doesn't read `.env`; `npx prisma db seed` works. Not fixed yet (offered).
 - Docker: explained a setup (Dockerfile, `.dockerignore`, compose with db / migrate / app, `.env.docker`, `output: "standalone"`); **waiting for approval, nothing created**. The `docker` CLI isn't on the user's PATH (Docker Desktop → Settings → Advanced → CLI tools).
@@ -10,7 +12,7 @@
 - Not public: Amazon's or Flipkart's ranking formulas.
 
 ## Plan (4 steps)
-1. **Better search** — done here (D-069).
+1. **Better search** — done here (D-079).
 2. **Popularity:** `SearchEvent` (normalised query, user/anon id, result count, clicked product, time), `PopularQuery` and `ProductStats` rebuilt by cron; popular/trending searches (min distinct users, only queries with results, blocklist), real bestsellers from PAID/SHIPPED/DELIVERED orders (excluding `TBS-D` demo orders; the home "Bestsellers" rail shows `featured` today), popular per category, admin search report (top / no-result / no-click searches), admin-editable synonyms and pinned "popular searches" for the cold start. New admin actions must call `audit()`.
 3. **Personal:** recent searches (device-only for guests, account for logged-in), `ProductView` + recently viewed, gentle re-ranking by category/colour affinity, frequently bought together (co-purchase counts with a popularity correction, shop-picked pairs until there's data), similar products (category, attributes, ±30% price, in stock). DPDP Act: say so, let customers clear history, ~90-day retention, admins see aggregates only.
 4. **Only if needed:** indexed search column or Meilisearch/Typesense behind `lib/search.ts`; learning to rank; embeddings (`pgvector` is available locally).
@@ -23,7 +25,7 @@
 - `app/api/search/suggest/route.ts`: public JSON, cached, rate-limited.
 - `components/SearchBar.tsx`: `useSearchBox` + `SuggestionList` (combobox) for desktop and phone.
 - Results page: "Showing results for … / Search instead for …", "match some of the words" note, search-specific empty state; sort label "Best match" while searching; the search chip also clears `exact`.
-- Release 0.16.0, D-069, architecture, CLAUDE.md.
+- Release 0.16.0, D-079, architecture, CLAUDE.md.
 
 ## Verified
 - `tsc`, lint, unit tests (see below).
@@ -39,7 +41,7 @@
 
 ---
 
-# Step 2 · Popularity (v0.17.0, same branch, D-070)
+# Step 2 · Popularity (v0.17.0, same branch, D-080)
 
 ## Asked
 - "now proceed with the second step". Step 1 was committed as `248fd67` (author hazeena <hazeena545@gmail.com>, set for this repo only).
@@ -52,7 +54,7 @@
 - "Bestselling" sort (`catalog.ts`, `SortSelect`); home Bestsellers rail from sales.
 - Admin: `/admin/search`, `actions/search.ts`, `components/admin/SearchTerms.tsx`, sidebar link, audit area "Search words".
 - Cron: search rows pruned after 90 days. `db:demo`: 60 days of tagged searches incl. a "weekender bag" trend.
-- Release 0.17.0, D-070, architecture, CLAUDE.md.
+- Release 0.17.0, D-080, architecture, CLAUDE.md.
 
 ## Notes
 - After the migration the user's running `npm run dev` kept the old Prisma client (cached on `globalThis` in dev) and search requests returned 500 until it was restarted. After any schema change: restart the dev server.

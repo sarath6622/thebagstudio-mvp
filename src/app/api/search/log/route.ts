@@ -9,7 +9,7 @@ import { logSearch, logSearchClick } from "@/lib/search-log";
 import { MAX_QUERY_LENGTH } from "@/lib/search-text";
 
 /**
- * POST /api/search/log (D-070), sent by the browser:
+ * POST /api/search/log (D-080), sent by the browser:
  *   { type: "search", q, exact?, source, slug? } → { id }   a search was shown (or a suggested product picked)
  *   { type: "click", id, slug }                  → 204      a product was opened from that search's results
  * Clicks arrive with navigator.sendBeacon (text/plain body), so the body is read as text and parsed here.

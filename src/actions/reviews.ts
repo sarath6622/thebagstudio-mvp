@@ -1,11 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { reviewsChanged } from "@/lib/storefront";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/auth";
 import { saveImages, uploadErrorMessage } from "@/lib/uploads";
-import { limitPer, waitText } from "@/lib/rate-limit";
+import { hitLimit, tryAgainIn } from "@/lib/limits";
 import { hasBought, refreshRating } from "@/lib/catalog";
 
 const schema = z.object({
@@ -37,12 +37,15 @@ export async function submitReview(_: ReviewState, form: FormData): Promise<Revi
   if (!(await hasBought(user.id, productId)))
     return { error: "Only customers who have bought this product can review it." };
 
+  const reviews = await hitLimit("review", user.id); // D-069
+  if (!reviews.ok) return { error: `You've posted a lot of reviews today. ${tryAgainIn(reviews)}` };
+
   let photos: string[] = [];
   const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
   if (files.length) {
     // Photos cost storage and need moderating: at most 5 reviews with photos (up to 25 photos) per customer a day (D-067).
-    const limit = await limitPer("review-photos:user", user.id, 5, 86_400);
-    if (!limit.ok) return { error: `You've added a lot of photos today. Try again in ${waitText(limit.retryAfterSec)}, or post without photos.` };
+    const limit = await hitLimit("reviewPhotos", user.id);
+    if (!limit.ok) return { error: `You've added a lot of photos today. ${tryAgainIn(limit)} Or post without photos.` };
     try {
       photos = await saveImages(files, 5);
     } catch (e) {
@@ -69,7 +72,6 @@ export async function submitReview(_: ReviewState, form: FormData): Promise<Revi
     });
   }
   await refreshRating(productId);
-  revalidatePath(`/products/${product.slug}`);
-  revalidatePath("/community");
+  reviewsChanged(); // the customer sees their review at once (D-078)
   return { ok: true };
 }

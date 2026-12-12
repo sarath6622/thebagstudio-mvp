@@ -2,8 +2,9 @@
 
 import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -19,6 +20,8 @@ import { expireStaleOrders } from "@/lib/order-expiry";
 import { markOrderPaid } from "@/lib/mark-paid";
 import { recordPaymentFailure } from "@/lib/payment-failure";
 import { parseArgs, zId } from "@/lib/validate";
+import { hitLimit, tryAgainIn } from "@/lib/limits";
+import { log, requestIdFrom } from "@/lib/log";
 
 const addressSchema = z.object({
   name: z.string().trim().min(2, "Enter the recipient's name").max(80, "Name is too long"),
@@ -50,6 +53,9 @@ async function resumeCheckout(key: string, userId: string): Promise<CheckoutStat
   };
 }
 
+/** Unpaid orders (holding stock) one customer can have at a time. */
+const MAX_UNPAID_HOLDS = 3;
+
 export async function placeOrder(_: CheckoutState, form: FormData): Promise<CheckoutState> {
   const user = await requireUser("/checkout");
   const parsed = addressSchema.safeParse(Object.fromEntries(form));
@@ -67,6 +73,12 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
 
   // Put stock from expired holds back on sale before checking what's left (D-050).
   await expireStaleOrders();
+
+  // Abuse limits (D-069): unpaid orders hold stock, so cap how many one account holds at once, and how often it orders.
+  const holding = await db.order.count({ where: { userId: user.id, status: "PENDING_PAYMENT", stockReserved: true } });
+  if (holding >= MAX_UNPAID_HOLDS) return { error: "You already have unpaid orders waiting. Pay for or cancel one of them in My orders first." };
+  const limit = await hitLimit("order", user.id);
+  if (!limit.ok) return { error: `That's a lot of orders in a short time. ${tryAgainIn(limit)}` };
   const lines = await getCartLines();
   if (!lines.length) return { error: "Your cart is empty." };
   const short = lines.find((l) => l.quantity > l.product.stock);
@@ -127,7 +139,7 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
     }
     throw e;
   }
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
 
   redirect(`/pay/${order.id}`);
 }
@@ -155,7 +167,7 @@ export async function confirmOnlinePayment(orderId: string, payload: unknown): P
 
   const verified = await gateway.verifyReturn(parsed.data);
   if (!verified.ok) {
-    console.error(`[payments] return verification failed for order ${orderId}: ${verified.reason}`);
+    log.error("payments", "payment return verification failed", { orderId, reason: verified.reason, requestId: requestIdFrom(await headers()) });
     return { ok: false, error: "We couldn't verify this payment. If money left your account, contact us with your order number." };
   }
   const p = verified.payment;
@@ -215,7 +227,7 @@ export async function cancelOrder(orderId: string) {
     // Paid in another tab a moment ago: don't cancel. The page reload shows the new status.
     if (!(e instanceof OrderTransitionError)) throw e;
   }
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
 }
 
 /** "Try again" on an expired order: take the stock again (if it's still there) and go back to payment. */
@@ -241,7 +253,7 @@ export async function retryOrder(orderId: string) {
       if (e instanceof OutOfStockError) redirect(`/orders/${orderId}?retry=soldout`);
       if (!(e instanceof OrderTransitionError)) throw e;
     }
-    revalidatePath("/", "layout");
+    refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
   }
   redirect(`/pay/${orderId}`);
 }

@@ -30,7 +30,7 @@ const num = (v: string | string[] | undefined) => {
 export function parseFilters(sp: SearchParams) {
   const sort = one(sp.sort) as SortKey;
   return {
-    q: one(sp.q).trim(),
+    q: one(sp.q).trim().slice(0, 100), // longer queries only cost the database (D-069)
     category: one(sp.category),
     minPrice: num(sp.minPrice), // rupees
     maxPrice: num(sp.maxPrice),
@@ -56,7 +56,7 @@ async function categoryIds(slug: string) {
 
 /**
  * Base scope = search + category; facets are computed from this so options don't vanish as you filter.
- * The search itself runs first (lib/search.ts, D-069) and arrives here as the ids it matched.
+ * The search itself runs first (lib/search.ts, D-079) and arrives here as the ids it matched.
  */
 function baseWhere(catIds?: string[], matchedIds?: string[]): Prisma.ProductWhereInput {
   const where: Prisma.ProductWhereInput = { active: true };
@@ -68,8 +68,8 @@ function baseWhere(catIds?: string[], matchedIds?: string[]): Prisma.ProductWher
 /** What the results page says about the search: the spelling fix it made, or that only some words matched. */
 export type SearchInfo = { corrected: string | null; relaxed: boolean };
 
-export async function searchProducts(sp: SearchParams) {
-  const f = parseFilters(sp);
+/** One page of products for parsed filters, with facets. Store pages call it through browseProducts (lib/storefront.ts), which caches it. */
+export async function queryProducts(f: Filters) {
   const [catIds, match] = await Promise.all([categoryIds(f.category), f.q ? matchProducts(f.q, { correct: !f.exact }) : null]);
   const scores = match?.scores;
   const search: SearchInfo | null = match
@@ -102,7 +102,7 @@ export async function searchProducts(sp: SearchParams) {
 
   const include = { images: { orderBy: { sortOrder: "asc" }, take: 1 }, category: true } satisfies Prisma.ProductInclude;
 
-  // A search sorted by relevance is ordered by its scores, "Bestselling" by units sold (D-070); everything
+  // A search sorted by relevance is ordered by its scores, "Bestselling" by units sold (D-080); everything
   // else by the columns above.
   const page = async () => {
     const ranking = scores && f.sort === "relevance" ? scores : f.sort === "bestselling" ? await getSales() : null;
@@ -154,6 +154,7 @@ async function getFacets(base: Prisma.ProductWhereInput) {
 }
 export type Facets = Awaited<ReturnType<typeof getFacets>>;
 
+/** Live category tree for the admin. Store pages use the cached getStoreCategories (lib/storefront.ts). */
 export async function getCategories() {
   return db.category.findMany({
     where: { parentId: null },

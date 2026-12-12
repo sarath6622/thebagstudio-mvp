@@ -1,4 +1,5 @@
 import "server-only";
+import { log } from "./log";
 
 /**
  * Cloudflare Turnstile, the CAPTCHA on the login form (D-062). On when TURNSTILE_SITE_KEY and
@@ -19,11 +20,11 @@ export async function verifyTurnstile(token: string | undefined, ip: string | nu
     const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, signal: AbortSignal.timeout(5000) });
     const data = (await res.json()) as { success?: boolean; "error-codes"?: string[] };
     if (data.success) return { ok: true };
-    console.warn(`[turnstile] refused: ${(data["error-codes"] ?? []).join(", ")}`);
+    log.warn("turnstile", "refused", { errorCodes: data["error-codes"] ?? [] });
     return { ok: false, error: "We couldn't verify you're not a bot. Please try again." };
   } catch (e) {
     // Cloudflare unreachable: let the request through rather than lock everyone out. The IP and daily limits still apply.
-    console.error("[turnstile] verification unavailable, allowing:", e);
+    log.error("turnstile", "verification unavailable, allowing", {}, e);
     return { ok: true };
   }
 }

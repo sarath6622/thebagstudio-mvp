@@ -5,6 +5,8 @@ import { formatINR } from "./money";
 import { markOrderPaid } from "./mark-paid";
 import { SITE_ID, gateway, type NormalizedPayment } from "./payments";
 import { settleRefund } from "./refunds";
+import { alert } from "./alerts";
+import { log } from "./log";
 
 /**
  * Daily payment check (D-058, plan P1.5). Compares the gateway's payments of the last 48 hours with our
@@ -145,9 +147,11 @@ export async function reconcilePayments(opts: { trigger: "cron" | "admin"; hours
     }
 
     await db.reconciliationRun.update({ where: { id: run.id }, data: { finishedAt: new Date(), checked, fixed, issues } });
+    log.info("payments", "payment check finished", { runId: run.id, trigger: opts.trigger, checked, fixed, issues });
+    if (issues) await alert("reconciliation", `The payment check found ${issues} new problem${issues === 1 ? "" : "s"}: see Admin → Payments.`, { runId: run.id, count: issues });
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
-    console.error(`[payments] payment check failed: ${error}`);
+    await alert("reconciliation", "The payment check couldn't run: see Admin → Payments.", { runId: run.id, error });
     await db.reconciliationRun.update({ where: { id: run.id }, data: { finishedAt: new Date(), checked, fixed, issues, error: error.slice(0, 1000) } });
   }
   return db.reconciliationRun.findUniqueOrThrow({ where: { id: run.id } });

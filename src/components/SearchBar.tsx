@@ -8,10 +8,10 @@ import { formatINR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 /*
- * Search box with suggestions while typing (D-069). Both the desktop bar and the phone row use
+ * Search box with suggestions while typing (D-079). Both the desktop bar and the phone row use
  * `useSearchBox`: it owns the text, fetches /api/search/suggest after a short pause, and implements the
  * ARIA combobox pattern (arrow keys move through the list, Enter opens the highlighted row, Escape closes it).
- * An empty, focused box shows trending and popular searches (D-070). Picking a product from the list is
+ * An empty, focused box shows trending and popular searches (D-080). Picking a product from the list is
  * logged as a search with a click (`logSearchBeacon`); the results page logs ordinary searches.
  */
 

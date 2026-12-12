@@ -5,12 +5,12 @@ import { ShoppingBag, User, LayoutDashboard } from "lucide-react";
 import { Logo } from "./Logo";
 import { MobileSearchProvider, MobileSearchRow, MobileSearchToggle, SearchBar } from "./SearchBar";
 import { CategoryStrip } from "./CategoryStrip";
-import { getCategories } from "@/lib/catalog";
+import { getStoreCategories } from "@/lib/storefront";
 import { getCartCount } from "@/lib/cart";
 import { getUser } from "@/lib/auth";
 
 export async function Header() {
-  const [categories, cartCount, user] = await Promise.all([getCategories(), getCartCount(), getUser()]);
+  const [categories, cartCount, user] = await Promise.all([getStoreCategories(), getCartCount(), getUser()]);
   const links = [
     { href: "/products", label: "All", top: true },
     ...categories.flatMap((c) => [

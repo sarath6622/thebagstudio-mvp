@@ -44,7 +44,7 @@ export default async function OrdersPage() {
                   </div>
                   <p className="text-sm text-muted truncate mt-1">{o.items.map((i) => i.name).join(", ")}</p>
                   <p className="text-xs text-muted mt-1">
-                    {o.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · {formatINR(o.total)}
+                    {o.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })} · {formatINR(o.total)}
                   </p>
                 </div>
               </Link>

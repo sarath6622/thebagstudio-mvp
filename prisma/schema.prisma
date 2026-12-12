@@ -91,7 +91,7 @@ model AuditLog {
   @@index([actorId, at])
 }
 
-/// One search on the shop (D-070): what was searched, how many products it found (worked out by the server,
+/// One search on the shop (D-080): what was searched, how many products it found (worked out by the server,
 /// never taken from the browser), and which product was opened from it. Feeds popular/trending searches and
 /// the admin search report. Rows older than 90 days are deleted by the daily cron.
 model SearchEvent {
@@ -110,7 +110,7 @@ model SearchEvent {
   @@index([visitorId, query, createdAt])
 }
 
-/// Search words the shop manages in the admin (D-070).
+/// Search words the shop manages in the admin (D-080).
 model SearchTerm {
   id        String   @id @default(cuid())
   kind      String // pinned (always offered as a popular search) | hidden (never suggested) | synonym

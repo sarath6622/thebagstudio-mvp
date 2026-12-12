@@ -1,5 +1,5 @@
 /**
- * Search synonyms (D-069). A word customers type → other words that should also match.
+ * Search synonyms (D-079). A word customers type → other words that should also match.
  * Keys and values are lower-case single words; plurals don't need entries (search stems "bottles" → "bottle").
  * A key is also kept as a match for itself, so adding a synonym never hides products that use the word.
  * Add a line when the shop sees searches that find nothing for something it sells.

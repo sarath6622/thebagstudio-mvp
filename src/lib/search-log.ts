@@ -5,7 +5,7 @@ import { normalizeText } from "./search-text";
 import { isLoggableQuery, networkKey } from "./search-popularity";
 
 /**
- * Writing the search log (D-070). The browser only says "I searched X" / "I opened product Y from that
+ * Writing the search log (D-080). The browser only says "I searched X" / "I opened product Y from that
  * search"; how many products X finds is worked out here, so a script can't make a search look successful.
  * The same visitor repeating a search within 30 minutes (refresh, filters, back button) is one search.
  */

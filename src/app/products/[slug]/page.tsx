@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BadgeCheck, Banknote, Camera, ChevronRight, RotateCcw, Truck } from "lucide-react";
 import { db } from "@/lib/db";
+import { getProductBySlug, getProductReviews, getRelatedProducts, liveStock } from "@/lib/storefront";
 import { getUser } from "@/lib/auth";
 import { Gallery } from "@/components/Gallery";
 import { AddToCart } from "@/components/AddToCart";
@@ -19,12 +20,8 @@ const REVIEWS_SHOWN = 6;
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ stars?: string; photos?: string; all?: string }> };
 
-async function load(slug: string) {
-  return db.product.findUnique({
-    where: { slug },
-    include: { images: { orderBy: { sortOrder: "asc" } }, category: { include: { parent: true } } },
-  });
-}
+// Product, reviews and related items come from the data cache (D-078); stock, "my review" and "bought it" are live.
+const load = (slug: string) => getProductBySlug(slug);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await load((await params).slug);
@@ -34,50 +31,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const { stars, photos: photosOnly, all } = await searchParams;
-  const product = await load(slug);
-  if (!product || !product.active) notFound();
+  const cachedProduct = await load(slug);
+  if (!cachedProduct || !cachedProduct.active) notFound();
   const user = await getUser();
-  const starFilter = Number(stars) || undefined;
+  const s = Number(stars);
+  const starFilter = Number.isInteger(s) && s >= 1 && s <= 5 ? s : undefined;
 
-  const [reviews, histogram, allPhotos, myReview, related, bought] = await Promise.all([
-    db.review.findMany({
-      where: {
-        productId: product.id,
-        hidden: false,
-        ...(starFilter ? { rating: starFilter } : {}),
-        ...(photosOnly ? { photos: { some: {} } } : {}),
-      },
-      include: { user: true, photos: true },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    }),
-    db.review.groupBy({ by: ["rating"], where: { productId: product.id, hidden: false }, _count: { _all: true } }),
-    db.reviewPhoto.findMany({
-      where: { review: { productId: product.id, hidden: false } },
-      include: { review: { include: { user: true } } },
-      take: 30,
-    }),
-    user ? db.review.findUnique({ where: { productId_userId: { productId: product.id, userId: user.id } } }) : null,
-    db.product.findMany({
-      where: { categoryId: product.categoryId, active: true, NOT: { id: product.id } },
-      include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } },
-      take: 4,
-    }),
-    user ? hasBought(user.id, product.id) : false,
+  const [stock, { reviews, counts, photos: allPhotos }, myReview, related, bought] = await Promise.all([
+    liveStock(cachedProduct.id),
+    getProductReviews(cachedProduct.id, starFilter ?? null, !!photosOnly),
+    user ? db.review.findUnique({ where: { productId_userId: { productId: cachedProduct.id, userId: user.id } } }) : null,
+    getRelatedProducts(cachedProduct.id, cachedProduct.categoryId, cachedProduct.category.parentId),
+    user ? hasBought(user.id, cachedProduct.id) : false,
   ]);
+  const product = { ...cachedProduct, stock };
 
-  // Fill "You may also like" to a full row: same category first, then the rest of the shop's best-rated.
-  if (related.length < 4) {
-    const more = await db.product.findMany({
-      where: { active: true, id: { notIn: [product.id, ...related.map((r) => r.id)] }, ...(product.category.parentId ? { category: { parentId: product.category.parentId } } : {}) },
-      include: { images: { orderBy: { sortOrder: "asc" }, take: 1 } },
-      orderBy: { ratingCount: "desc" },
-      take: 4 - related.length,
-    });
-    related.push(...more);
-  }
-
-  const counts = Object.fromEntries(histogram.map((h) => [h.rating, h._count._all])) as Record<number, number>;
   const totalReviews = product.ratingCount;
   const specs = [
     ["Brand", product.brand],

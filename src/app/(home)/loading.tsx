@@ -1,6 +1,10 @@
 import { CardSk, LoadingLabel, Sk } from "@/components/Skeleton";
 
-/** Home (and fallback for any route without its own loading.tsx): hero + category row + product row. */
+/**
+ * Home only: hero + category row + product row. It lives in the (home) route group, not at the app root, so it
+ * doesn't wrap every route: a root loading boundary makes admin and checkout forms hang on "Saving…" on
+ * production builds (React/Next bug fixed in Next 16.3; D-072). Other store routes have their own loading.tsx.
+ */
 export default function Loading() {
   return (
     <div className="mx-auto max-w-7xl md:px-4 md:pt-6">

@@ -15,7 +15,7 @@ export const SORT_OPTIONS = [
 
 export function SortSelect({ className = "" }: { className?: string }) {
   const { sp, update } = useFilters();
-  const searching = !!sp.get("q"); // a search is ordered by how well products match it (D-069)
+  const searching = !!sp.get("q"); // a search is ordered by how well products match it (D-079)
   return (
     <Select
       className={className}

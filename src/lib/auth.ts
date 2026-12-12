@@ -75,7 +75,7 @@ export async function adminGate(): Promise<AdminGate> {
   return adminFresh(s) ? "ok" : "verify";
 }
 
-/** The admin page being opened (set by middleware), to come back to after the code. */
+/** The admin page being opened (set by the proxy), to come back to after the code. */
 async function currentAdminPath() {
   const p = (await headers()).get("x-tbs-path");
   return p && p.startsWith("/admin") ? p : "/admin";

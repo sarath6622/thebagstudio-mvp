@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { db } from "@/lib/db";
 import { normalizePhone, isAdminPhone, maskPhone } from "@/lib/phone";
 import { issueOtp, verifyOtp } from "@/lib/otp";
@@ -14,6 +14,7 @@ import { audit } from "@/lib/audit";
 import { clientIp } from "@/lib/client-ip";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { checkSendLimits, checkVerifyLimit, countDailySend } from "@/lib/otp-limits";
+import { alert } from "@/lib/alerts";
 
 /**
  * Admins live in the database (D-060). ADMIN_PHONES only seeds the first owner: while the store has no
@@ -56,7 +57,7 @@ export async function requestOtp(rawPhone: string, captchaToken?: string): Promi
   try {
     await sms.sendOtp(phone, res.code);
   } catch (e) {
-    console.error(`[sms:${sms.name}] send failed`, e);
+    await alert("sms_failed", "A login code couldn't be sent by SMS: customers may not be able to log in.", { provider: sms.name, error: e instanceof Error ? e.message : String(e) });
     return { ok: false, error: "We couldn't send the SMS right now. Please try again in a minute." };
   }
   // Never put an admin's code on screen in production, even if dev mode is left on by mistake.
@@ -96,13 +97,13 @@ export async function saveName(name: string) {
   if (typeof name !== "string") return { ok: false };
   const clean = name.trim().slice(0, 60);
   if (clean) await db.user.update({ where: { id: user.id }, data: { name: clean } });
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
   return { ok: true };
 }
 
 export async function logout() {
   await endSession();
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
   redirect("/");
 }
 
@@ -111,6 +112,6 @@ export async function logoutEverywhere() {
   const session = await getSession();
   if (session) await revokeSessions(session.uid);
   await endSession();
-  revalidatePath("/", "layout");
+  refresh(); // redraws this page (cart badge, login state); never revalidatePath("/", "layout") here (D-078)
   redirect("/login");
 }

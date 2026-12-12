@@ -23,7 +23,7 @@ function logOnce(q: string, exact: boolean) {
 }
 
 /**
- * On the results page (D-070): reports the search once it's shown, then the first product opened from the
+ * On the results page (D-080): reports the search once it's shown, then the first product opened from the
  * results (links inside `[data-search-results]`). Logged from the browser rather than while rendering, so
  * link prefetches and server re-renders never count as searches; the server dedupes refreshes.
  */

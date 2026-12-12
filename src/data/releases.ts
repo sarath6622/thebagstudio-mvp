@@ -16,7 +16,7 @@ export type Release = {
 
 export const releases: Release[] = [
   {
-    version: "0.17.0",
+    version: "0.23.0",
     date: "2026-12-12",
     title: "Popular searches and real bestsellers",
     summary: "The shop now learns from what customers search for and buy: popular and trending searches in the search box, bestsellers based on real sales, and a search report in the admin.",
@@ -34,7 +34,7 @@ export const releases: Release[] = [
     fixed: ["Searching for certain unusual words (such as \"constructor\") could show an error page"],
   },
   {
-    version: "0.16.0",
+    version: "0.22.0",
     date: "2026-12-12",
     title: "Smarter search with suggestions",
     summary: "Search now suggests products, categories and searches while you type, forgives spelling mistakes and shows the best matches first.",
@@ -48,6 +48,116 @@ export const releases: Release[] = [
       "Search results are ordered by how well they match (\"Best match\"): products named after the search come first, then matches in the category, colour or material, then in the description. Out-of-stock products move to the end instead of mixing in",
       "\"bottles\" and \"bottle\" now find the same products, and searching a size such as \"750ml\" works",
       "A search with no results suggests checking the spelling and offers links to browse Bags and Bottles",
+    ],
+  },
+  {
+    version: "0.21.0",
+    date: "2026-12-12",
+    title: "Faster pages that stay up when it's busy",
+    summary: "The shop now keeps a ready copy of its catalog, so busy days such as a sale put far less load on the database.",
+    changed: [
+      "The home page, product lists, product pages and community photos load from a ready copy of the catalog instead of asking the database on every visit",
+      "Changes you make in the admin (prices, photos, products shown or hidden, categories, stock) and new or hidden reviews show in the shop straight away",
+      "Stock on a product page is always current. On product cards in lists, \"Out of stock\" and star ratings can take up to a minute to catch up after an order or review; checkout always checks real stock, so nothing can be oversold",
+    ],
+    fixed: [
+      "Photos from reviews of hidden products no longer appear on the home page or the community page",
+    ],
+  },
+  {
+    version: "0.20.1",
+    date: "2026-12-12",
+    title: "Find out when the shop is down",
+    summary: "Behind the scenes: the shop now has a check that an outside service can run every few minutes. It alerts the owner if the shop or its database stops answering.",
+    added: [
+      "A health check the outside service calls: it says \"ok\" when the shop and its database are working, and \"down\" when they aren't. It shows no other details",
+    ],
+  },
+  {
+    version: "0.20.0",
+    date: "2026-12-12",
+    title: "A test copy of the shop, kept apart from the real one",
+    summary: "thebagstudio-mvp.vercel.app is now officially the staging copy: changes land there first and are checked before they go to the real store, which will run separately with its own database.",
+    added: [
+      "A thin amber bar on every page of the staging and preview copies (\"Staging: test payments only, orders aren't real\"), so nobody mistakes them for the real store. The real store won't show it",
+      "Changes can be tried on their own preview copy, with its own copy of the data, before they reach staging",
+    ],
+    changed: [
+      "Search engines are asked not to list the staging and preview copies; only the real store will appear in search results",
+      "Staging and previews refuse to start with live Razorpay keys, so real money can only ever be taken by the real store",
+    ],
+  },
+  {
+    version: "0.19.1",
+    date: "2026-12-12",
+    title: "Every update is checked in full before it goes live",
+    summary: "Behind the scenes: before any change reaches the shop, the whole set of automatic checks now has to pass, including a test purchase on a phone-sized screen.",
+    changed: [
+      "An update can only go live after the automatic checks pass: logging in, buying, paying and shipping on a phone-sized screen, stock never oversold, payments never counted twice, and database changes complete",
+      "Security fixes for the shop's building blocks are proposed automatically as soon as they're published, and updated parts are bundled into one weekly review",
+    ],
+  },
+  {
+    version: "0.19.0",
+    date: "2026-12-12",
+    title: "Shop moved to the newest supported version of its framework",
+    summary: "The shop now runs on Next.js 16, which keeps getting security fixes after January 2027 (the version we used stops then). Nothing changes in how the shop or the admin works.",
+    changed: [
+      "The shop runs on Next.js 16 and React 19.3. Security fixes for the previous version end on 31 January 2027; this one is supported well beyond that",
+      "Pages load about 30 kB more code on the first visit (around a fifth more), the cost of the new version's faster page-to-page navigation",
+    ],
+    fixed: [
+      "The cause of buttons that could stay on \"Saving…\" after a save is now fixed inside the framework, not only worked around. This also covers shop pages such as the cart and your account, where it could still happen now and then",
+    ],
+  },
+  {
+    version: "0.18.0",
+    date: "2026-12-12",
+    title: "Admin saves finish properly, and automatic checks",
+    summary: "A fix for admin buttons that stayed on \"Saving…\", found by the new automatic checks that now test buying, paying and shipping before every change.",
+    fixed: [
+      "In the admin, buttons such as Save & ship, Save note and Save tracking could stay on \"Saving…\" on the live site even though the change was saved, until the page was reloaded. They now finish and show \"Saved.\"",
+    ],
+    added: [
+      "Automatic checks of the whole buying journey on a phone-sized screen: log in, add to cart, checkout with PIN code autofill, pay, and the shop shipping the order. Also checked automatically: stock can't be oversold when several people buy the last items at once, a payment is never counted twice, wrong amounts are refunded, and unpaid orders give their stock back",
+      "The What's new page shows a loading placeholder while it opens",
+    ],
+  },
+  {
+    version: "0.17.0",
+    date: "2026-12-12",
+    title: "Know about problems before customers tell you",
+    summary: "The shop can now report its own errors and warn the owner about payment problems, so issues get noticed and fixed quickly. It switches on once the monitoring settings are added.",
+    added: [
+      "Error tracking: when a page breaks for a customer or an admin, the details are recorded (with phone numbers hidden and no addresses, emails or login codes), so it can be found and fixed without asking the customer what they did",
+      "Alerts to the owner's phone (Telegram, Slack or similar) when something needs a person: a payment that doesn't match its order, a payment refunded automatically, a refund that didn't go through, a refused payment notification from Razorpay, problems found by the daily payment check, login texts failing, or the daily limit of login codes being reached. At most one message per kind of problem every 30 minutes",
+      "A friendly \"Something went wrong\" page with Try again and Home buttons, instead of a blank error. It shows a reference number that matches the shop's records",
+      "Admins & security lists \"Errors aren't tracked\" and \"Nobody is told about payment problems\" until monitoring is set up",
+    ],
+    changed: [
+      "Login codes are no longer written to the live site's records",
+    ],
+  },
+  {
+    version: "0.16.1",
+    date: "2026-12-12",
+    title: "India time everywhere",
+    summary: "Every date and time in the shop now follows India time, also on the live site.",
+    fixed: [
+      "On the live site, a customer's order page and order list could show the wrong time or day (for example an order placed just after midnight showed as the evening before). They now show India time, like the admin",
+      "The year in the footer changes at midnight India time on New Year's Eve, not five and a half hours later",
+    ],
+  },
+  {
+    version: "0.16.0",
+    date: "2026-12-11",
+    title: "Protection against misuse",
+    summary: "Limits that stop scripts and bad actors from tying up stock, flooding reviews or scraping the shop. Real customers won't notice them.",
+    added: [
+      "A customer can have at most 3 unpaid orders at a time, and place up to 10 orders an hour. This stops anyone holding back stock with orders they never pay for",
+      "Up to 20 reviews a day per customer",
+      "Search and the PIN code lookup at checkout have per-connection limits. If reached, the shop keeps working: search shows all products with a note, and the customer types their city",
+      "Up to 20 customer or order downloads an hour per admin",
     ],
   },
   {

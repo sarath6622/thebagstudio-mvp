@@ -4,6 +4,7 @@ import path from "path";
 import { randomBytes } from "crypto";
 import { put } from "@vercel/blob";
 import { processImage, UploadError as UploadErrorClass } from "./image-process";
+import { log } from "./log";
 
 export { UploadError } from "./image-process";
 
@@ -45,6 +46,6 @@ export async function saveImages(files: File[], max = 6): Promise<string[]> {
 /** The message to show for a failed saveImages: ours for a refused photo, a generic one (and a log line) otherwise. */
 export function uploadErrorMessage(e: unknown): string {
   if (e instanceof UploadErrorClass) return e.message;
-  console.error("[uploads] saving photos failed:", e);
+  log.error("uploads", "saving photos failed", {}, e);
   return "Photos couldn't be saved just now. Try again.";
 }

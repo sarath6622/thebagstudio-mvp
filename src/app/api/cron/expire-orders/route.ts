@@ -22,6 +22,6 @@ export async function GET(req: Request) {
   // Housekeeping: sessions that ended over a week ago (D-059).
   const sessionsPruned = await pruneSessions();
   const rateLimitsPruned = await pruneRateLimits();
-  const searchesPruned = await pruneSearchEvents(); // search log is kept 90 days (D-070)
+  const searchesPruned = await pruneSearchEvents(); // search log is kept 90 days (D-080)
   return NextResponse.json({ expired, sessionsPruned, rateLimitsPruned, searchesPruned });
 }

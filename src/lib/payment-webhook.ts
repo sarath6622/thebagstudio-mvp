@@ -3,7 +3,8 @@ import { db } from "./db";
 import { markOrderPaid } from "./mark-paid";
 import { recordPaymentFailure } from "./payment-failure";
 import { settleRefund } from "./refunds";
-import type { NormalizedEvent } from "./payments";
+import { SITE_ID, type NormalizedEvent } from "./payments";
+import { alert } from "./alerts";
 
 /**
  * Act on a verified gateway webhook (D-056). Safe to run more than once for the same event: every step is
@@ -21,8 +22,10 @@ export async function handlePaymentEvent(provider: string, event: NormalizedEven
       if (p.status !== "captured") return `payment is ${p.status}, not captured`;
       const order = await db.order.findUnique({ where: { gatewayOrderId: p.providerOrderId }, select: { id: true } });
       if (!order) {
-        // Money arrived for a gateway order we don't know. Reconciliation (P1.5) lists these.
-        console.error(`[payments] ${provider} payment ${p.providerPaymentId} captured for unknown gateway order ${p.providerOrderId}`);
+        // Another site on the same Razorpay account (QA / local share test keys): not ours, not a problem.
+        if (p.site && p.site !== SITE_ID) return "payment for another site";
+        // Money arrived for a gateway order we don't know. Reconciliation (P1.5) lists these too.
+        await alert("payment_mismatch", "Money was paid for a Razorpay order that isn't one of this store's orders.", { provider, paymentId: p.providerPaymentId, gatewayOrderId: p.providerOrderId, amount: p.amount });
         return "no order for this payment";
       }
       const res = await markOrderPaid({

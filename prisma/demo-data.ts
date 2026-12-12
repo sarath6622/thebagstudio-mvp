@@ -316,7 +316,7 @@ async function main() {
 }
 
 /**
- * 60 days of search log (D-070). [search, weight, word that finds its products (null = finds nothing)].
+ * 60 days of search log (D-080). [search, weight, word that finds its products (null = finds nothing)].
  * Results are counted with a simple name/category match: close enough for the report and popular searches.
  */
 const SEARCHES: [string, number, string | null][] = [

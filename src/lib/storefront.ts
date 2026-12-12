@@ -1,0 +1,197 @@
+import "server-only";
+import { unstable_cache, updateTag } from "next/cache";
+import type { Prisma } from "@prisma/client";
+import { db } from "./db";
+import { decodeFromCache, encodeForCache } from "./cache-codec";
+import { queryProducts, type Filters } from "./catalog";
+import { getSales } from "./search-popularity";
+
+/**
+ * Cached public data for the store pages (plan P4.1, D-078). Without this, every visit ran 4 to 10 queries;
+ * now a page reads Next's data cache (on Vercel: shared by every server instance), and Postgres only answers
+ * when an entry is new, expired, or cleared by an admin or review change.
+ *
+ * Rules:
+ * - Only public data goes in: product, category and image fields, and a reviewer's first name. Never phones,
+ *   user ids, carts, sessions or anything that depends on who is looking (cookies can't be read in here).
+ * - Admin changes clear the cache at once (catalogChanged / reviewsChanged, from server actions). Stock and
+ *   ratings that change through orders aren't cleared one by one: entries expire after PRODUCTS_TTL. The
+ *   product page reads stock live (liveStock), and placing an order always checks stock in the database.
+ * - Never call revalidatePath("/", "layout") from a store action: it marks every entry here stale on every
+ *   page. Use refresh() to redraw the current page (cache-guard.test.ts enforces this).
+ * - Keys include the deployment, so a deploy that changes a query's shape never reads an older shape.
+ */
+
+export const CATALOG_TAG = "catalog"; // products, categories, images, ratings
+export const REVIEWS_TAG = "reviews"; // reviews, review photos
+
+const PRODUCTS_TTL = 60; // seconds: how stale stock badges ("Out of stock") and ratings on cards can be
+const REVIEWS_TTL = 300;
+const CATEGORIES_TTL = 3600; // categories only change in the admin, which clears them at once
+
+const DEPLOYMENT = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "local";
+
+/** Wraps a query in Next's data cache; dates survive the trip (cache-codec.ts). */
+function cached<A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R>, opts: { tags: string[]; revalidate: number }) {
+  const inner = unstable_cache(async (...args: A) => encodeForCache(await fn(...args)), ["store", DEPLOYMENT, name], opts);
+  return async (...args: A): Promise<R> => {
+    try {
+      return decodeFromCache(await inner(...args)) as R;
+    } catch (e) {
+      // Outside a Next request (scripts, tests) there's no cache: just run the query.
+      if (e instanceof Error && e.message.includes("incrementalCache missing")) return fn(...args);
+      throw e;
+    }
+  };
+}
+
+/** After an admin changes products, categories, images or stock. Server actions only. */
+export function catalogChanged() {
+  updateTag(CATALOG_TAG);
+}
+
+/** After a review is added, edited, hidden or deleted (ratings live on products, so the catalog too). */
+export function reviewsChanged() {
+  updateTag(REVIEWS_TAG);
+  updateTag(CATALOG_TAG);
+}
+
+const firstImage = { images: { orderBy: { sortOrder: "asc" }, take: 1 } } satisfies Prisma.ProductInclude;
+const reviewer = { select: { name: true } } as const;
+
+export const getStoreCategories = cached(
+  "categories",
+  () =>
+    db.category.findMany({
+      where: { parentId: null },
+      orderBy: { sortOrder: "asc" },
+      include: { children: { orderBy: { sortOrder: "asc" } } },
+    }),
+  { tags: [CATALOG_TAG], revalidate: CATEGORIES_TTL },
+);
+
+export const getHomeProducts = cached(
+  "home-products",
+  async () => {
+    const [featured, newest, sales] = await Promise.all([
+      db.product.findMany({ where: { active: true, featured: true }, include: firstImage, take: 8 }),
+      db.product.findMany({ where: { active: true }, include: firstImage, orderBy: { createdAt: "desc" }, take: 8 }),
+      getSales(),
+    ]);
+    // Bestsellers = most units sold in paid orders (D-080); topped up with featured products while the shop
+    // has too few sales to fill the row.
+    const topIds = [...sales].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 16);
+    const sold = topIds.length ? await db.product.findMany({ where: { id: { in: topIds }, active: true }, include: firstImage }) : [];
+    // Same order as the "Bestselling" sort: units, then featured, then reviews.
+    const ranked = sold
+      .sort((a, b) => (sales.get(b.id) ?? 0) - (sales.get(a.id) ?? 0) || Number(b.featured) - Number(a.featured) || b.ratingCount - a.ratingCount || a.id.localeCompare(b.id))
+      .slice(0, 8);
+    const bestsellers = ranked.length >= 4 ? ranked : [...ranked, ...featured.filter((p) => !ranked.some((r) => r.id === p.id))].slice(0, 8);
+    return { featured, newest, bestsellers };
+  },
+  { tags: [CATALOG_TAG], revalidate: PRODUCTS_TTL },
+);
+
+export const getRecentReviewPhotos = cached(
+  "home-photos",
+  () =>
+    db.reviewPhoto.findMany({
+      where: { review: { hidden: false, product: { active: true } } },
+      select: { id: true, url: true, review: { select: { product: { select: { slug: true } }, user: reviewer } } },
+      orderBy: { review: { createdAt: "desc" } },
+      take: 8,
+    }),
+  { tags: [REVIEWS_TAG], revalidate: REVIEWS_TTL },
+);
+
+export const getCommunityReviews = cached(
+  "community",
+  () =>
+    db.review.findMany({
+      where: { hidden: false, photos: { some: {} }, product: { active: true } },
+      select: {
+        id: true,
+        rating: true,
+        body: true,
+        photos: { select: { url: true }, take: 1 },
+        user: reviewer,
+        product: { select: { name: true, slug: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+    }),
+  { tags: [REVIEWS_TAG], revalidate: REVIEWS_TTL },
+);
+
+/** A product page's product, or null. Its `stock` may be up to PRODUCTS_TTL old: show liveStock() instead. */
+export const getProductBySlug = cached(
+  "product",
+  (slug: string) =>
+    db.product.findUnique({
+      where: { slug },
+      include: { images: { orderBy: { sortOrder: "asc" } }, category: { include: { parent: true } } },
+    }),
+  { tags: [CATALOG_TAG], revalidate: PRODUCTS_TTL },
+);
+
+/** Stock straight from the database (one primary-key read): what the customer can add to the cart. */
+export async function liveStock(productId: string) {
+  return (await db.product.findUnique({ where: { id: productId }, select: { stock: true } }))?.stock ?? 0;
+}
+
+/** A product's visible reviews (filtered by stars / with photos), the star histogram and all review photos. */
+export const getProductReviews = cached(
+  "product-reviews",
+  async (productId: string, stars: number | null, photosOnly: boolean) => {
+    const [reviews, histogram, photos] = await Promise.all([
+      db.review.findMany({
+        where: { productId, hidden: false, ...(stars ? { rating: stars } : {}), ...(photosOnly ? { photos: { some: {} } } : {}) },
+        select: { id: true, rating: true, title: true, body: true, verified: true, createdAt: true, user: reviewer, photos: { select: { id: true, url: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      }),
+      db.review.groupBy({ by: ["rating"], where: { productId, hidden: false }, _count: { _all: true } }),
+      db.reviewPhoto.findMany({
+        where: { review: { productId, hidden: false } },
+        select: { url: true, review: { select: { rating: true, user: reviewer } } },
+        take: 30,
+      }),
+    ]);
+    const counts: Record<number, number> = {};
+    for (const h of histogram) counts[h.rating] = h._count._all;
+    return { reviews, counts, photos };
+  },
+  { tags: [REVIEWS_TAG], revalidate: REVIEWS_TTL },
+);
+
+/** "You may also like": the same category first, topped up to 4 with the parent category's best-reviewed. */
+export const getRelatedProducts = cached(
+  "related",
+  async (productId: string, categoryId: string, parentId: string | null) => {
+    const related = await db.product.findMany({
+      where: { categoryId, active: true, NOT: { id: productId } },
+      include: firstImage,
+      take: 4,
+    });
+    if (related.length < 4) {
+      const more = await db.product.findMany({
+        where: { active: true, id: { notIn: [productId, ...related.map((r) => r.id)] }, ...(parentId ? { category: { parentId } } : {}) },
+        include: firstImage,
+        orderBy: { ratingCount: "desc" },
+        take: 4 - related.length,
+      });
+      related.push(...more);
+    }
+    return related;
+  },
+  { tags: [CATALOG_TAG], revalidate: PRODUCTS_TTL },
+);
+
+/** Browsing pages 1–20 without a search (category, filters, sort) are cached; searches stay live (rate limited, D-069). */
+export const MAX_CACHED_PAGE = 20;
+const browseCached = cached("browse", (f: Filters) => queryProducts(f), { tags: [CATALOG_TAG], revalidate: PRODUCTS_TTL });
+
+export async function browseProducts(f: Filters) {
+  if (f.q || f.page > MAX_CACHED_PAGE) return queryProducts(f);
+  return browseCached(f);
+}

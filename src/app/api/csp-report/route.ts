@@ -1,3 +1,5 @@
+import { log } from "@/lib/log";
+
 /**
  * Browsers POST Content Security Policy violations here (D-065). Logged as one line each so the server log
  * shows what would be blocked before the policy is enforced. Public by nature (any page can send one), so
@@ -14,7 +16,7 @@ export async function POST(req: Request) {
       const directive = r["effective-directive"] ?? r.effectiveDirective ?? r["violated-directive"];
       const blocked = r["blocked-uri"] ?? r.blockedURL;
       const page = r["document-uri"] ?? r.documentURL;
-      console.warn(`[csp] ${directive} blocked ${blocked} on ${page}`);
+      log.warn("csp", "policy violation", { directive, blocked, page });
     }
   } catch {
     // not JSON: ignore

@@ -1,6 +1,6 @@
 {
   "name": "thebagstudio-mvp",
-  "version": "0.17.0",
+  "version": "0.23.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -16,38 +16,54 @@
     "db:studio": "prisma studio",
     "admin:code": "tsx --env-file=.env prisma/admin-code.ts",
     "postinstall": "prisma generate",
-    "test": "vitest run"
+    "prepare": "node scripts/install-hooks.mjs",
+    "test": "vitest run",
+    "test:db": "node scripts/test-db.mjs",
+    "test:e2e": "node scripts/test-e2e.mjs",
+    "ci": "node scripts/ci.mjs",
+    "promote": "node scripts/promote.mjs",
+    "preview-db": "node --env-file-if-exists=.env scripts/preview-db.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
+    "@sentry/nextjs": "^11.27.0",
     "@vercel/blob": "^2.9.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.89.0",
-    "next": "15.5.29",
+    "next": "^16.5.1",
     "prisma": "^6.19.3",
     "qrcode": "^1.5.4",
     "razorpay": "^2.9.8",
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
     "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/qrcode": "^1.5.6",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "eslint": "^9",
-    "eslint-config-next": "15.5.29",
+    "eslint-config-next": "^16.5.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "^4.6.7"
+    },
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.2",
+      "effect": "^3.22.6"
+    }
   }
 }
