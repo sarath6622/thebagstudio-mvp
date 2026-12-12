@@ -1,0 +1,41 @@
+name: Bug
+description: Something in the store or admin doesn't work or looks wrong. Claude's /report-issue skill files these for you.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "This repo is public: don't include real customer data, phone numbers, addresses or keys in text or screenshots."
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What's wrong
+      description: What you see, in one or two sentences.
+    validations: { required: true }
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Screen sizes
+      multiple: true
+      options: ["phone (390×844)", "tablet (768×1024)", "desktop (1440×900)"]
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Page path and role, e.g. "/cart as a guest" or "/admin/products/new as admin".
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: "A journey command if one covers it (npm run test:journeys -- --project=phone --grep GST), then numbered steps from `npm run dev` on localhost:3000."
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should happen (quote docs/testing/journey-map.html if a step covers it).
+    validations: { required: true }
+  - type: textarea
+    id: shots
+    attributes:
+      label: Screenshots
+      description: Paste or drag images here.

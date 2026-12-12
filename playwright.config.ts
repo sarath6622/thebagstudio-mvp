@@ -11,6 +11,7 @@ const baseURL = `http://localhost:${E2E_PORT}`;
 
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: "**/journeys/**", // the journey survey has its own config (playwright.journeys.config.ts)
   fullyParallel: false,
   workers: 1, // one shared database and server
   retries: process.env.CI ? 1 : 0,

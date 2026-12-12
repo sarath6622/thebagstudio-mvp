@@ -518,3 +518,23 @@ rights handling, retention and breach steps. Full guide: `docs/context/complianc
 - **Packing slip:** the old `InvoiceSheet` was a price list, not a tax invoice; it's now `PackingSlip` (bulk print).
 - **Not done:** B2B invoices with the buyer's GSTIN (no checkout field yet); e-invoicing/IRN (only above ₹5 crore
   turnover); amount in words (not required).
+
+**D-083 · Journey suite and the issue framework** (2026-12-12, collaboration with Hazeena)
+- **Why:** a second developer joined, newer to the code. Bugs need to arrive as GitHub issues she (and her Claude)
+  can reproduce without asking, and layout problems on phone/tablet need finding systematically, not by luck.
+- **A survey next to the gate, not a second gate.** `npm run test:journeys` reuses the E2E machinery (throwaway
+  `tbs-e2e` DB, server on :3200) but has its own config, three screen sizes and a reporter that *collects*
+  findings. `npm run ci` doesn't run it: heuristic checks would make pushes flaky. Pass/fail flows stay in `e2e/*.spec.ts`.
+- **One map, three uses.** `e2e/journeys/map.ts` (roles, permissions, steps with "what you do / what should happen")
+  feeds the tests (a step id must exist there), the run report and the committed `docs/testing/journey-map.html`, so
+  the documentation can't drift from what's tested. Unautomated steps stay listed as `auto: false`.
+- **Checks are generic** (sideways scroll, controls under fixed bars, overflowing button text, broken images, tap
+  targets < 24px (WCAG 2.5.8), inputs < 16px on phones, unlabelled controls, console errors, crashes, 5xx/404), so new
+  pages are covered without new code. False positives go into `known.ts` with a reason, not into issues.
+- **Fingerprints** (kind + page path with ids masked + element + message without numbers) group the same problem
+  across screen sizes and runs; the issue body carries it in a hidden comment, so filing is idempotent and a fixed
+  problem that returns reopens its issue.
+- **Screenshots on an orphan `issue-assets` branch:** `gh` can't attach images to issues, and an orphan branch can
+  never be merged into code. The repo is public, so only local test data is ever screenshotted.
+- **Skills** `report-issue` (gather repro + screenshots, dry run, file with the user's OK) and `fix-issue` (claim,
+  branch, reproduce first, fix, re-run on all three sizes, PR with `Closes #n`, owner merges).

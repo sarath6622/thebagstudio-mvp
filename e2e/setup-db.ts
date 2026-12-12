@@ -5,7 +5,7 @@
  */
 import { PrismaClient } from "@prisma/client";
 import { encryptSecret } from "../src/lib/secret-box";
-import { ADMIN_PHONE, ADMIN_TOTP_SECRET, CUSTOMER_PHONE, OTHER_CUSTOMER_PHONE } from "./constants";
+import { ADMIN_PHONE, ADMIN_TOTP_SECRET, CUSTOMER_PHONE, JOURNEY_PHONES, OTHER_CUSTOMER_PHONE } from "./constants";
 
 const url = process.env.DATABASE_URL ?? "";
 if (!/@(localhost|127\.0\.0\.1)[:/]/.test(url) && process.env.CI !== "true") {
@@ -15,7 +15,7 @@ if (!/@(localhost|127\.0\.0\.1)[:/]/.test(url) && process.env.CI !== "true") {
 
 const db = new PrismaClient();
 (async () => {
-  const testPhones = [CUSTOMER_PHONE, OTHER_CUSTOMER_PHONE].map((p) => `+91${p}`);
+  const testPhones = [CUSTOMER_PHONE, OTHER_CUSTOMER_PHONE, ...JOURNEY_PHONES].map((p) => `+91${p}`);
   await db.session.deleteMany({ where: { user: { phone: { in: testPhones } } } });
   await db.user.deleteMany({ where: { phone: { in: testPhones } } }); // seed already removed their orders
   await db.otpCode.deleteMany({});
