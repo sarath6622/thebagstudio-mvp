@@ -3,7 +3,7 @@
 > **Renumbered at merge:** this branch was merged with `origin/main` (v0.16.0–v0.21.0 there: P2.9–P4.1). Step 1 shipped as **v0.22.0 / D-079**, step 2 as **v0.23.0 / D-080**; older numbers below were the branch's. `searchProducts(sp)` is now `queryProducts(parseFilters(sp))`, searches skip the store cache, and the home Bestsellers rail is built inside the cached `getHomeProducts`.
 
 ## Asked
-- Set up the project on a fresh clone (done: `npm install`, `.env` from the example with a new `AUTH_SECRET`, `npm run db:local`, `prisma migrate deploy`, seed). `npm run db:seed` fails on a fresh clone because `tsx` doesn't read `.env`; `npx prisma db seed` works. Not fixed yet (offered).
+- Set up the project on a fresh clone (done: `npm install`, `.env` from the example with a new `AUTH_SECRET`, `npm run db:local`, `prisma migrate deploy`, seed). `npm run db:seed` failed on a fresh clone because `tsx` doesn't read `.env`; fixed later in the session: the script runs `tsx --env-file-if-exists=.env` (a `DATABASE_URL` set in the shell still wins, so seeding production the documented way is unchanged).
 - Docker: explained a setup (Dockerfile, `.dockerignore`, compose with db / migrate / app, `.env.docker`, `output: "standalone"`); **waiting for approval, nothing created**. The `docker` CLI isn't on the user's PATH (Docker Desktop → Settings → Advanced → CLI tools).
 - Research how big stores do search and suggestions, then a proposal (no code). Then: "create a new branch and implement this" → step 1 built on `feature/smart-search`. Not committed.
 
@@ -98,3 +98,7 @@
 - Shop-picked "goes well with" pairs (for products without sales yet) not built.
 - "bagpak" (two typos from backpack) finds nothing: spelling allowance for 6-letter words is 1.
 - Privacy notice (P5.1) must mention search and browsing history. Docker setup still awaiting approval.
+
+## Afterwards
+- Step 4 skipped at the user's request (search is instant at this size; options stay in the plan above).
+- `db:seed` fixed (see Asked, step 1). Checked: reads `.env`; shell variables win; no `.env` → no error; full seed run against a throwaway database.
