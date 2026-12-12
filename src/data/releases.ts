@@ -16,6 +16,15 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.20.1",
+    date: "2026-12-12",
+    title: "Find out when the shop is down",
+    summary: "Behind the scenes: the shop now has a check that an outside service can run every few minutes. It alerts the owner if the shop or its database stops answering.",
+    added: [
+      "A health check the outside service calls: it says \"ok\" when the shop and its database are working, and \"down\" when they aren't. It shows no other details",
+    ],
+  },
+  {
     version: "0.20.0",
     date: "2026-12-12",
     title: "A test copy of the shop, kept apart from the real one",

@@ -55,7 +55,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P3.2b | Upgrade to Next.js 16 (Next 15 security support ends 31 Jan 2027) | Ops | ☑ v0.19.0 |
 | P3.3 | CI on every PR + Dependabot + `npm audit` gate | Ops | ☑ v0.19.1 (local CI) |
 | P3.4 | Staging environment (Neon branch + Vercel preview with test keys) | Ops | ☑ v0.20.0 |
-| P3.5 | Uptime checks + health endpoint | Ops | ☐ |
+| P3.5 | Uptime checks + health endpoint | Ops | ☑ |
 | P4.1 | Catalog caching (stop `force-dynamic` on hot pages) | Scale | ☐ |
 | P4.2 | DB connection pooling + query/index review under load | Scale | ☐ |
 | P4.3 | Background job queue (SMS, emails, invoices, webhook processing, expiry) | Scale | ☐ |
@@ -371,6 +371,7 @@ The key secret never reaches the browser; only the key id does.
 
 ### P3.5 Uptime + health
 - `/api/health` checks the DB with `SELECT 1`. An external uptime monitor (e.g. Better Stack) checks it plus the home and product pages.
+- **Done 2026-12-12 (v0.20.1, D-077):** `src/app/api/health/route.ts` + `src/lib/health.ts` (5 s timeout, result shared 5 s, 200/503, no details). Unit tests `src/lib/health.test.ts`; E2E check in `e2e/access.spec.ts`. Monitor setup (Better Stack: health, home, product page; staging every 30 min because of Neon compute, live every 3 min) in `docs/context/monitoring-setup.md` §4. **Waiting on the owner:** create the monitors for staging now, for the live URL once it exists.
 
 ---
 

@@ -1,4 +1,4 @@
-# Monitoring setup: Sentry + owner alerts (P3.1, D-071)
+# Monitoring setup: Sentry, owner alerts, uptime (P3.1 D-071, P3.5 D-077)
 
 The code is in place since v0.17.0 and does nothing until these settings exist. Do it once for QA
 (thebagstudio-mvp.vercel.app) and again for the real production project.
@@ -51,6 +51,47 @@ Works with Telegram, Slack, Discord and Google Chat. WhatsApp needs a paid busin
 # A webhook with a bad signature: should produce one alert (Sentry issue + chat message). Only on a site with PAYMENT_PROVIDER=razorpay.
 curl -X POST -H 'x-razorpay-signature: bad' -d '{}' https://thebagstudio-mvp.vercel.app/api/webhooks/razorpay
 ```
+
+## 4. Uptime monitor (P3.5, D-077)
+
+Sentry and the alerts above report problems the shop notices itself. If the whole site or its database is down,
+nothing runs to notice it, so a service outside Vercel checks the shop every few minutes and alerts the owner.
+
+**What it checks**
+- `GET /api/health` → `200 {"status":"ok","checks":{"database":"ok"},"ms":…}` when the database answers `SELECT 1`
+  within 5 s, otherwise `503 {"status":"down",…}`. Also answers `HEAD`. Public on purpose (monitors can't log in):
+  no input, no details beyond ok/down, never cached. One result is shared for 5 s per server, so hammering it costs
+  at most one tiny query every 5 s.
+- The home page and one product page, so a broken page (not just a broken database) is noticed too.
+
+**Better Stack (free plan: 10 monitors, 3-minute checks, email alerts, a status page; betterstack.com/uptime).**
+Check its terms at sign-up: one comparison says the free plan is meant for personal use. If so, use a paid tier for the
+live store, or **UptimeRobot** (free: 50 monitors, 5-minute checks, commercial use allowed by its current terms), set up the same way.
+1. Sign up; Uptime → Monitors → **Create monitor**, three times per copy of the shop:
+
+   | Monitor | URL | Alert when |
+   |---|---|---|
+   | Health | `https://<site>/api/health` | URL becomes unavailable (any status other than 2xx, or no answer in 30 s) |
+   | Home page | `https://<site>/` | URL doesn't contain the keyword `The Bag Studio` |
+   | Product page | `https://<site>/products/<slug of a product that will stay listed>` | URL becomes unavailable |
+
+2. **Interval (mind the database bill).** Every check wakes the Neon database, which otherwise sleeps after
+   5 idle minutes. A check every 3 minutes keeps it awake all month: about 180 compute-hours at the smallest size
+   (0.25 CU), more than the 100 CU-hours a month Neon's free plan includes; past that, Neon suspends the database
+   until the next month, which would take staging down.
+   - **Staging** (free Neon plan): every **30 minutes**. It's a test copy; a late alert costs nothing.
+   - **Live store:** every **3 minutes**. Keeping the database awake also spares customers the ~1 s cold start
+     after a quiet spell; budget it on the live Neon plan (or check less often if cost matters more).
+3. **Who is alerted:** Better Stack → Team: add the owner (email, plus the Better Stack phone app for push
+   notifications if the plan allows). Alert after **2 failed checks in a row** ("confirmation period"), so a
+   single slow cold start doesn't page anyone. Vercel's own outages show up here too.
+4. Optional: a public status page (Better Stack → Status pages) at e.g. `status.thebagstudio…`, listing the three monitors.
+
+**Test:** pause nothing; open `https://<site>/api/health` and expect `{"status":"ok",…}`. To see an alert end to end,
+add a monitor for `https://<site>/api/health-test-404` (it answers 404), wait for the alert, then delete it.
+
+**Live store:** repeat this for the live URL once the live Vercel project exists (week of 2026-12-14). The live URL
+doesn't exist yet, so only staging is monitored for now.
 
 ## What gets alerted (lib/alerts.ts)
 
