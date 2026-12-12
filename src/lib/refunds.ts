@@ -7,6 +7,7 @@ import { DummyGateway, gateway, type NormalizedRefund, type PaymentGateway } fro
 import { RefundError, refundable } from "./ledger";
 import { alert } from "./alerts";
 import { log } from "./log";
+import { issueCreditNotes } from "./invoices";
 
 /**
  * Sending refunds (D-057). A Refund row is created first (ledger.requestRefund), then sent here, outside
@@ -67,6 +68,7 @@ export async function sendRefund(refundId: string): Promise<SendResult> {
     },
   });
   if (status === "failed") await alert("refund_failed", `The gateway refused a refund of ${formatINR(r.amount)}; retry it from the order's Payment box.`, { refundId: r.id, orderId: p.orderId, paymentId: p.providerPaymentId, gatewayRefundId: res.providerRefundId });
+  if (status === "processed") await issueCreditNotes(p.orderId); // GST (D-082); never throws
   await logOrderEvent(db, p.orderId, {
     actor: "system",
     message:
@@ -124,6 +126,7 @@ export async function settleRefund(provider: string, r: NormalizedRefund): Promi
   });
   if (!res.count) return "refund already updated";
   if (status === "failed") await alert("refund_failed", `The gateway reports a refund of ${formatINR(row.amount)} failed; retry it from the order's Payment box.`, { refundId: row.id, orderId: row.payment.orderId, gatewayRefundId: r.providerRefundId });
+  if (status === "processed") await issueCreditNotes(row.payment.orderId); // GST (D-082); never throws
   await logOrderEvent(db, row.payment.orderId, {
     actor: "system",
     message:
@@ -159,6 +162,7 @@ export async function recordManualRefund(refundId: string, note: string): Promis
   const res = await db.refund.updateMany({ where: { id: r.id, status: "pending" }, data: { status: "processed", processedAt: new Date(), error: null } });
   if (res.count) {
     await logOrderEvent(db, r.payment.orderId, { actor: "admin", message: `Refund of ${formatINR(r.amount)} paid back by the shop: ${note}` });
+    await issueCreditNotes(r.payment.orderId); // GST (D-082); never throws
   }
   return { ok: true };
 }

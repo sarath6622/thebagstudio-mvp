@@ -47,6 +47,11 @@
   - login notice, account page "Your data", the delete panel;
   - deleting a throwaway test account (9876500777) → `/account-deleted`, signed out.
 
+## Shipped
+- Committed as `8a80ca2` and pushed to `main` on 2026-12-12 (pre-push CI green).
+- Staging serves 0.22.0. `/privacy`, `/terms`, `/shipping`, `/returns`, `/contact` and `/account-deleted` return 200 and
+  show "[to be added]" for the missing business details. `/account/data` signed out redirects to login. Health is ok.
+
 ## Bugs found / gotchas
 - **Server components can't import data from a `"use client"` module:** they get a client reference. Shared lists go
   in a plain module (`policy-links.ts`).

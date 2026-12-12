@@ -121,6 +121,8 @@ export async function placeOrder(_: CheckoutState, form: FormData): Promise<Chec
               price: l.product.price,
               quantity: l.quantity,
               image: l.product.images[0]?.url,
+              hsnCode: l.product.hsnCode, // tax snapshot for the invoice (D-082)
+              gstRate: l.product.gstRate,
             })),
           },
         },

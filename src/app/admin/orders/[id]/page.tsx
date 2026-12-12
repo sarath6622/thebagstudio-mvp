@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Check, CreditCard, MapPin, MessageCircle, Phone, Printer, User, XCircle } from "lucide-react";
+import { ArrowLeft, Check, CreditCard, FileText, MapPin, MessageCircle, Phone, Printer, User, XCircle } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatINR } from "@/lib/money";
 import { REVENUE_STATUSES, cn } from "@/lib/utils";
@@ -45,6 +45,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
       items: { include: { product: { select: { stock: true } } } },
       user: { include: { _count: { select: { orders: true } } } },
       events: { orderBy: { createdAt: "desc" } },
+      invoices: { orderBy: { issuedAt: "asc" }, select: { id: true, kind: true, number: true, issuedAt: true, total: true } },
     },
   });
   if (!order) notFound();
@@ -95,7 +96,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
               <MessageCircle className="size-4" /> <span className="hidden sm:inline">WhatsApp</span>
             </a>
             <Link href={`/admin/orders/${order.id}/invoice`} target="_blank" className="btn-outline h-10 px-3 text-sm">
-              <Printer className="size-4" /> <span className="hidden sm:inline">Invoice</span>
+              <Printer className="size-4" /> <span className="hidden sm:inline">{order.invoices.length ? "Invoice" : "Packing slip"}</span>
             </Link>
           </div>
         </div>
@@ -279,6 +280,28 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
               )}
             </div>
           </section>
+
+          {/* GST documents (D-082): the tax invoice is issued when the order ships; a credit note per refund after that. */}
+          {(order.invoices.length > 0 || shippable) && (
+            <section className="card p-4 text-sm">
+              <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted"><FileText className="size-3.5" /> Tax invoice</h2>
+              {order.invoices.length === 0 ? (
+                <p className="mt-2 text-muted">Issued automatically when you mark the order shipped.</p>
+              ) : (
+                <ul className="mt-2 space-y-1.5">
+                  {order.invoices.map((d) => (
+                    <li key={d.id} className="flex justify-between gap-3">
+                      <span>
+                        <Link href={`/admin/orders/${order.id}/invoice`} target="_blank" className="font-medium text-navy hover:underline tabular-nums">{d.number}</Link>
+                        <span className="block text-xs text-muted">{d.kind === "credit_note" ? "Credit note" : "Tax invoice"} · {short(d.issuedAt)}</span>
+                      </span>
+                      <span className="tabular-nums">{d.kind === "credit_note" ? "−" : ""}{formatINR(d.total)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           <section className="card p-4">
             <h2 className="font-semibold">History</h2>

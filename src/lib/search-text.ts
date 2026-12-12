@@ -1,7 +1,7 @@
 import { SEARCH_SYNONYMS } from "@/data/search-synonyms";
 
 /**
- * Query understanding for product search (D-082). Pure functions (no database), unit-tested in
+ * Query understanding for product search (D-083). Pure functions (no database), unit-tested in
  * search-text.test.ts; lib/search.ts feeds them the shop's vocabulary and runs the SQL.
  *
  * Pipeline: normalise text and units → split into words (stop words dropped) → fix spelling against the
@@ -66,7 +66,7 @@ export function editDistance(a: string, b: string, max = 3): number {
 /** Word → how many times it appears in the shop's product names, categories and attributes. */
 export type Vocabulary = Map<string, number>;
 
-/** Word → other words that should also match: the built-in list plus the shop's own (admin, D-083). */
+/** Word → other words that should also match: the built-in list plus the shop's own (admin, D-084). */
 export type Synonyms = Record<string, string[]>;
 
 /** The built-in synonyms with the shop's added on top (a shop entry adds to a built-in one, never removes). */
@@ -140,7 +140,7 @@ export function understandQuery(
 }
 
 /**
- * How a logged search should be shown to others (D-083): spelling fixed, and synonyms that are only
+ * How a logged search should be shown to others (D-084): spelling fixed, and synonyms that are only
  * misspellings of a shop word replaced ("bagpack" → "backpack", "duffle" → "duffel"). A word the shop itself
  * uses ("kids") is never changed. Popular searches are shown this way and merged when they become equal.
  */
@@ -178,7 +178,7 @@ export function singular(name: string): string {
 export type PhraseSource = { color: string | null; material: string | null; brand: string; category: string };
 
 /**
- * Searches worth suggesting, built from the catalogue itself (there are no search logs yet; D-082):
+ * Searches worth suggesting, built from the catalogue itself (there are no search logs yet; D-083):
  * each category ("steel bottle"), colour + category ("black backpack"), material + category ("leather tote")
  * and brand. Sizes are left out (they crowd the list; typing "1l" still finds the products). Value = how many
  * products the phrase describes.

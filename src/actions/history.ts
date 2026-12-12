@@ -7,7 +7,7 @@ import { normalizeText } from "@/lib/search-text";
 import { parseArgs } from "@/lib/validate";
 
 /*
- * Shoppers clearing their own history (D-084). The caller is whoever holds the session / visitor cookie, and
+ * Shoppers clearing their own history (D-085). The caller is whoever holds the session / visitor cookie, and
  * these only ever touch that caller's rows (lib/history.ts `whose`), so there's no id to check.
  */
 

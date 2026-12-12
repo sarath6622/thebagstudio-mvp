@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 /**
- * On the product page (D-084): tells the server the product was viewed, for "Recently viewed" and personal
+ * On the product page (D-085): tells the server the product was viewed, for "Recently viewed" and personal
  * ranking. From the browser, so link prefetches never count. At most once a minute per product per tab:
  * React runs effects twice in development, and a first-time visitor has no cookie yet (two requests would
  * make two visitors).

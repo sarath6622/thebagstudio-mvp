@@ -11,7 +11,7 @@ import { FREE_SHIPPING_ABOVE, SHIPPING_FEE } from "@/lib/money";
  * Bump POLICY_VERSION whenever the wording of the privacy notice or terms changes in a way customers should see:
  * customers are shown the notice again and their acceptance is recorded with the new version (User.policyVersion).
  */
-export const POLICY_VERSION = "2026-12-12.2"; // .2: search and browsing history added (D-084)
+export const POLICY_VERSION = "2026-12-12.2"; // .2: search and browsing history added (D-085)
 /** Shown as "Last updated" on every policy page. */
 export const POLICIES_UPDATED = "12 December 2026";
 
@@ -19,7 +19,9 @@ export type Business = {
   brand: string;
   legalName: string | null; // registered name of the business (proprietor / firm / company)
   address: string | null; // registered office address, one line per comma
-  gstin: string | null; // also needed for GST invoices (P5.2)
+  gstin: string | null; // printed on every tax invoice and credit note (P5.2, D-082)
+  /** Where the shop is registered: orders shipped inside it are charged CGST + SGST, anywhere else IGST. */
+  state: string; // one of STATES in lib/india.ts
   email: string | null; // customer care
   phone: string | null; // customer care, +91…
   hours: string;
@@ -31,6 +33,7 @@ export const business: Business = {
   legalName: null,
   address: null,
   gstin: null,
+  state: "Kerala",
   email: null,
   phone: null,
   hours: "Monday to Saturday, 10 am to 6 pm (India time)",
@@ -55,7 +58,7 @@ export const policy = {
   retention: {
     orderYears: 8, // GST law: accounts and records for 72 months after the annual return is due
     loginRecordDays: 365, // login codes and signed-in devices, kept a year after they end (DPDP Rules 2025, rule 8(3))
-    historyDays: 90, // search log and recently viewed products (D-083, D-084)
+    historyDays: 90, // search log and recently viewed products (D-084, D-085)
   },
 } as const;
 
@@ -64,6 +67,7 @@ export function missingBusinessDetails(b: Business = business): string[] {
   const missing: string[] = [];
   if (!b.legalName) missing.push("legal name");
   if (!b.address) missing.push("registered address");
+  if (!b.gstin) missing.push("GSTIN (printed on tax invoices)");
   if (!b.email) missing.push("customer care email");
   if (!b.phone) missing.push("customer care phone");
   if (!b.grievanceOfficer.name) missing.push("grievance officer's name");

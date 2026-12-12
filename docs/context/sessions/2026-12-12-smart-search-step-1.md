@@ -1,5 +1,7 @@
 # 2026-12-12 · Smart search, step 1 (v0.16.0, branch `feature/smart-search`)
 
+> **Renumbered a third time (owner's merge, after `main` reached v0.23.0 / D-082 with P5.2 GST invoices):** step 1 = **v0.24.0 / D-083**, step 2 = **v0.25.0 / D-084**, step 3 = **v0.26.0 / D-085**, Docker = **D-086**. Code, schema and docs comments were updated; migration names were left as they are (Prisma applies them after `20261212140000_gst_invoices` on databases that already have it, and the tables don't overlap), so no local DB fix is needed this time.
+>
 > **Renumbered again (second merge, after `main` reached v0.22.0 / D-081):** step 1 = **v0.23.0 / D-082**, step 2 = **v0.24.0 / D-083**, step 3 = **v0.25.0 / D-084**, Docker = **D-085**. Numbers further down are from before.
 >
 > **Renumbered at merge:** this branch was merged with `origin/main` (v0.16.0–v0.21.0 there: P2.9–P4.1). Step 1 shipped as **v0.22.0 / D-082**, step 2 as **v0.23.0 / D-083**; older numbers below were the branch's. `searchProducts(sp)` is now `queryProducts(parseFilters(sp))`, searches skip the store cache, and the home Bestsellers rail is built inside the cached `getHomeProducts`.

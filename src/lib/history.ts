@@ -9,13 +9,13 @@ import { policy } from "@/data/business";
 import { BOUGHT_WEIGHT, VIEW_WEIGHT_CAP, buildAffinity, type Affinity, type Signal } from "./recommend";
 
 /**
- * A shopper's own history (D-084): recent searches (from the search log), recently viewed products
+ * A shopper's own history (D-085): recent searches (from the search log), recently viewed products
  * (ProductView) and the taste profile used for gentle personal ranking.
  *
  * Whose rows: a guest sees what this device did while signed out (visitor cookie, userId null); a signed-in
  * customer also sees what they did on other devices (userId). So after someone signs out on a shared phone,
  * the next guest doesn't see their history. Nothing here is cached or shown to anyone else; admins only see
- * search counts (D-083). History older than HISTORY_DAYS is ignored, and deleted by the daily cron.
+ * search counts (D-084). History older than HISTORY_DAYS is ignored, and deleted by the daily cron.
  */
 
 export const HISTORY_DAYS = policy.retention.historyDays; // one number for the privacy notice and the clean-up

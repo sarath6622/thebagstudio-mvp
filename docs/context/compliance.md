@@ -46,7 +46,7 @@ check, ideally with a lawyer, before launch.
 
 ## The owner still has to
 1. **Fill in `src/data/business.ts`:** legal name, registered address, customer care email and phone, grievance officer
-   (name, plus email or phone), GSTIN (also for P5.2 invoices). "Ready for real customers?" on `/admin/team` lists
+   (name, plus email or phone), GSTIN (printed on every tax invoice and credit note, D-082). "Ready for real customers?" on `/admin/team` lists
    what's missing; `LAUNCHED=true` refuses to start until it's done.
 2. **Confirm the policy numbers** (defaults follow what product pages and checkout already promise):
    - dispatch 1–2 working days; delivery 3–7 working days;
@@ -58,7 +58,10 @@ check, ideally with a lawyer, before launch.
    - prices include GST; disputes go to the courts where the registered office is.
 3. **Have the five pages read** (ideally by a lawyer), then change `POLICIES_UPDATED`, and `POLICY_VERSION` if the
    wording changed.
-4. **Before switching on each service**, check it's named in the privacy notice: Razorpay, couriers, MSG91, Cloudflare
+4. **GST (D-082):** give the HSN code and GST rate for every product (Products → edit → GST; until then its orders
+   can't be shipped), and have the accountant confirm: invoice at dispatch, delivery taxed at the main item's rate,
+   and whether the shop is GST-registered at all (if not, invoices become bills of supply).
+5. **Before switching on each service**, check it's named in the privacy notice: Razorpay, couriers, MSG91, Cloudflare
    Turnstile, Vercel, Neon, Sentry, India Post. A new one means updating the notice and bumping `POLICY_VERSION`.
 
 ## If personal data leaks (breach response)

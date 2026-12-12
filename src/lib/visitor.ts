@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 
 /**
- * The anonymous visitor id (D-083, D-084): a random value in the httpOnly `tbs_vid` cookie. It counts people
+ * The anonymous visitor id (D-084, D-085): a random value in the httpOnly `tbs_vid` cookie. It counts people
  * in the search log and ties a guest's recent searches and recently viewed products to their device. It is
  * only set by the search log and product-view endpoints, i.e. once someone searches or opens a product.
  */

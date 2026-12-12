@@ -20,7 +20,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const searchLimited = !!q?.trim() && !(await hitLimit("search", await requestIp())).ok;
   const f = parseFilters(searchLimited ? { ...sp, q: undefined } : sp);
   // Browsing is cached, searches aren't (D-078).
-  // A search sorted by best match is nudged towards what this shopper looks at (D-084).
+  // A search sorted by best match is nudged towards what this shopper looks at (D-085).
   const affinity = f.q && f.sort === "relevance" ? await getAffinity(await historyOwner()) : null;
   const [{ search, products, total, facets, pages }, categories] = await Promise.all([browseProducts(f, affinity), getStoreCategories()]);
   const current = categories.flatMap((c) => [c, ...c.children]).find((c) => c.slug === f.category);

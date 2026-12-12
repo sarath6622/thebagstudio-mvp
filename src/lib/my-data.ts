@@ -32,6 +32,7 @@ export async function exportMyData(userId: string) {
         courier: true, trackingNumber: true,
         shipName: true, shipPhone: true, shipLine1: true, shipLine2: true, shipCity: true, shipState: true, shipPincode: true,
         items: { select: { name: true, price: true, quantity: true } },
+        invoices: { select: { kind: true, number: true, issuedAt: true, total: true } }, // tax invoices + credit notes (D-082)
         payments: { select: { amount: true, method: true, status: true, createdAt: true, providerPaymentId: true, refunds: { select: { amount: true, status: true, createdAt: true } } } },
       },
     }),
@@ -41,7 +42,7 @@ export async function exportMyData(userId: string) {
     }),
     db.session.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, select: { createdAt: true, lastSeenAt: true, expiresAt: true, revokedAt: true, ip: true, userAgent: true } }),
     db.otpCode.findMany({ where: { phone: user.phone }, orderBy: { createdAt: "desc" }, select: { createdAt: true, consumed: true } }),
-    // Search and browsing history linked to the account (D-083, D-084); not the visitor id or network hash.
+    // Search and browsing history linked to the account (D-084, D-085); not the visitor id or network hash.
     db.searchEvent.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, select: { query: true, results: true, createdAt: true, clickedProductId: true } }),
     db.productView.findMany({ where: { userId }, orderBy: { lastViewedAt: "desc" }, select: { views: true, lastViewedAt: true, product: { select: { name: true, slug: true } } } }),
   ]);
@@ -87,7 +88,7 @@ export async function canDeleteAccount(userId: string): Promise<DeleteCheck> {
  * Erases the account. Kept: orders, payments and refunds with their delivery details, for
  * `policy.retention.orderYears` (GST law), linked to an anonymous user row. Erased: name, phone (the number can
  * sign up again as a new customer), saved addresses, cart, reviews and their photos, signed-in devices, login codes,
- * recently viewed products. Searches stay in the shop's counts but lose every link to the person (D-084).
+ * recently viewed products. Searches stay in the shop's counts but lose every link to the person (D-085).
  * Returns the photo URLs to delete from storage (after the transaction), or the reason it can't be done.
  * Throws OpenOrderError if an order was placed in another tab between the check and the deletion.
  */

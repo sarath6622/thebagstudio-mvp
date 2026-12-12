@@ -1,5 +1,5 @@
 /**
- * Recommendation scoring (D-084). Pure functions, no database, unit-tested in recommend.test.ts.
+ * Recommendation scoring (D-085). Pure functions, no database, unit-tested in recommend.test.ts.
  * The queries that feed them are in lib/history.ts (personal) and lib/storefront.ts (shared, cached).
  */
 

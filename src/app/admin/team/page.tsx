@@ -108,8 +108,11 @@ export default async function TeamPage() {
  * Before launch these are expected (QA, the client demo). With LAUNCHED=true the server refuses to start
  * if any remain, so once launched this list is always empty.
  */
-function LaunchChecklist() {
+async function LaunchChecklist() {
   const { launch } = checkEnv();
+  // Catalog data the launch needs (not settings, so not in checkEnv): GST details for the tax invoice (D-082).
+  const untaxed = await db.product.count({ where: { active: true, OR: [{ hsnCode: null }, { gstRate: null }] } });
+  if (untaxed) launch.push(`${untaxed} ${untaxed === 1 ? "product in the store has" : "products in the store have"} no HSN code or GST rate: their orders can't be shipped, because the tax invoice needs them (Products → edit → GST).`);
   const launched = isLaunched();
   return (
     <section className="rounded-2xl border border-line bg-white p-5 mb-6 max-w-3xl">

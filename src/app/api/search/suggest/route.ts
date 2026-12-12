@@ -6,8 +6,8 @@ import { NO_SUGGESTIONS, suggest, suggestEmpty } from "@/lib/search";
 import { MAX_QUERY_LENGTH } from "@/lib/search-text";
 
 /**
- * GET /api/search/suggest?q=cop → { corrected, queries, trending, categories, products } for the search box (D-082).
- * An empty q answers the focused-but-empty box: trending and popular searches (D-083).
+ * GET /api/search/suggest?q=cop → { corrected, queries, trending, categories, products } for the search box (D-083).
+ * An empty q answers the focused-but-empty box: trending and popular searches (D-084).
  * Public and the same for everyone (nothing personal), so browsers and the CDN may cache it briefly.
  * Limited per IP: each keystroke pause is one request, so the limit is generous; it only stops scripts.
  */

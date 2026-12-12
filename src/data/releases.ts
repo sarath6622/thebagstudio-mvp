@@ -16,7 +16,7 @@ export type Release = {
 
 export const releases: Release[] = [
   {
-    version: "0.25.0",
+    version: "0.26.0",
     date: "2026-12-12",
     title: "Recently viewed, similar products and bought together",
     summary: "The shop now remembers what each shopper looked at and searched for, so they can pick up where they left off, and suggests products that go well together.",
@@ -36,7 +36,7 @@ export const releases: Release[] = [
     ],
   },
   {
-    version: "0.24.0",
+    version: "0.25.0",
     date: "2026-12-12",
     title: "Popular searches and real bestsellers",
     summary: "The shop now learns from what customers search for and buy: popular and trending searches in the search box, bestsellers based on real sales, and a search report in the admin.",
@@ -54,7 +54,7 @@ export const releases: Release[] = [
     fixed: ["Searching for certain unusual words (such as \"constructor\") could show an error page"],
   },
   {
-    version: "0.23.0",
+    version: "0.24.0",
     date: "2026-12-12",
     title: "Smarter search with suggestions",
     summary: "Search now suggests products, categories and searches while you type, forgives spelling mistakes and shows the best matches first.",
@@ -68,6 +68,28 @@ export const releases: Release[] = [
       "Search results are ordered by how well they match (\"Best match\"): products named after the search come first, then matches in the category, colour or material, then in the description. Out-of-stock products move to the end instead of mixing in",
       "\"bottles\" and \"bottle\" now find the same products, and searching a size such as \"750ml\" works",
       "A search with no results suggests checking the spelling and offers links to browse Bags and Bottles",
+    ],
+  },
+  {
+    version: "0.23.0",
+    date: "2026-12-12",
+    title: "GST tax invoices and credit notes",
+    summary: "Every order now gets a proper GST tax invoice when it ships, with its own number in a series that never skips, and every refund after that gets a credit note. Customers can print or save their invoice from their order. Before launch, each product needs its HSN code and GST rate, and the shop's GSTIN has to be filled in.",
+    added: [
+      "Tax invoice, issued automatically when an order is marked shipped (or delivered by hand). It shows the HSN code, taxable value and GST of each item: CGST + SGST for orders delivered in Kerala, IGST for the rest of India. Numbers run TBS/26-27/00001, 00002… and start again each April",
+      "Credit note for every refund on an order that has an invoice (numbered CN/26-27/00001…), showing which invoice it reduces and why",
+      "Customers: a \"Tax invoice\" link on their shipped orders, to print it or save it as a PDF",
+      "Products: HSN code and GST rate, in a new GST box in the product editor. An order can't be marked shipped until every item in it has both",
+      "Reports: a GST register with each month's invoices less credit notes (taxable value, GST, total), and a CSV per month for your accountant",
+      "Order page: a Tax invoice box listing the invoice and any credit notes",
+      "\"Ready for real customers?\" now lists products without an HSN code or GST rate, and the shop's GSTIN if it's missing",
+    ],
+    changed: [
+      "The order page's print button shows the packing slip until the order ships, then the tax invoice. Printing several orders at once from the orders list prints packing slips",
+      "Download my data now lists a customer's invoice and credit note numbers",
+    ],
+    fixed: [
+      "On phones, a long payment reference no longer pushes the order page wider than the screen",
     ],
   },
   {

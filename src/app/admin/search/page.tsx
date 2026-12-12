@@ -13,7 +13,7 @@ const ROWS = 100;
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "—");
 
 /**
- * Search report (D-083): what customers search for, what finds nothing (products to stock, synonyms to
+ * Search report (D-084): what customers search for, what finds nothing (products to stock, synonyms to
  * add) and what finds products nobody opens. Also where the shop pins, hides and adds search words.
  * Any admin: it contains no personal data (searches are counted, never shown per customer).
  */

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Star } from "lucide-react";
+import { CheckCircle2, FileText, Star } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { formatINR } from "@/lib/money";
@@ -21,6 +21,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
     include: {
       items: { include: { product: true } },
       // Refunds the customer should know about (D-057). Failed ones show as still in progress: the shop retries them.
+      invoices: { select: { id: true }, take: 1 }, // the tax invoice, once shipped (D-082)
       payments: { select: { provider: true, refunds: { select: { id: true, amount: true, status: true, processedAt: true, createdAt: true } } } },
     },
   });
@@ -150,7 +151,12 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           <div className="flex justify-between"><span>Subtotal</span><span>{formatINR(order.subtotal)}</span></div>
           <div className="flex justify-between"><span>Delivery</span><span>{order.shipping ? formatINR(order.shipping) : "FREE"}</span></div>
           <div className="flex justify-between font-semibold"><span>Total</span><span>{formatINR(order.total)}</span></div>
-          {order.paymentMethod && <p className="text-xs text-muted pt-1">Method: {order.paymentMethod}{order.paymentRef && order.paymentRef !== "COD" ? ` · Ref ${order.paymentRef}` : ""}</p>}
+          {order.invoices.length > 0 && (
+            <Link href={`/orders/${order.id}/invoice`} className="inline-flex items-center gap-1.5 text-sm font-medium text-navy pt-1">
+              <FileText className="size-4" /> Tax invoice
+            </Link>
+          )}
+          {order.paymentMethod && <p className="text-xs text-muted pt-1 break-all">Method: {order.paymentMethod}{order.paymentRef && order.paymentRef !== "COD" ? ` · Ref ${order.paymentRef}` : ""}</p>}
           {refunds.map((r) => (
             <div key={r.id} className="flex justify-between gap-3 pt-2 mt-1 border-t border-line">
               <span>

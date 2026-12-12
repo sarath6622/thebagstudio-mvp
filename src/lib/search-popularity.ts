@@ -5,7 +5,7 @@ import { ipNetwork } from "./client-ip";
 import { REVENUE_STATUSES } from "./utils";
 
 /**
- * Popularity for search (D-083): popular and trending searches from the search log, bestsellers from paid
+ * Popularity for search (D-084): popular and trending searches from the search log, bestsellers from paid
  * orders, and the words the shop manages in the admin (pinned / hidden / synonyms). Everything is computed
  * from the raw rows and cached per server instance for a few minutes: at this shop's size that's cheaper and
  * simpler than summary tables kept up to date by a cron job.

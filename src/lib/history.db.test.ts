@@ -21,7 +21,7 @@ const search = (query: string, o: { visitorId?: string; userId?: string | null; 
     },
   });
 
-describe("whose history (real Postgres, D-084)", () => {
+describe("whose history (real Postgres, D-085)", () => {
   it("a guest sees this device's signed-out searches; after sign-out they don't see the customer's", async () => {
     const user = await makeUser();
     await search("steel bottle", { ago: 2000 });
@@ -144,7 +144,7 @@ describe("frequently bought together", () => {
   });
 });
 
-describe("download my data / delete my account include search history (P5.1 + D-084)", () => {
+describe("download my data / delete my account include search history (P5.1 + D-085)", () => {
   it("the download lists the customer's searches and viewed products, nobody else's, without internal ids", async () => {
     const user = await makeUser();
     const tote = await makeProduct({ name: "Canvas Tote" });

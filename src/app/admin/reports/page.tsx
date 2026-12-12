@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { TrendingDown, TrendingUp } from "lucide-react";
+import { Download, TrendingDown, TrendingUp } from "lucide-react";
+import { ExportLink } from "@/components/admin/StepUp";
 import { db } from "@/lib/db";
 import { formatINR } from "@/lib/money";
 import { REVENUE_STATUSES, cn } from "@/lib/utils";
@@ -169,7 +170,75 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
         <Breakdown title="Payment methods" rows={byPayment.map((r) => ({ ...r, label: PAY_LABEL[r.key] ?? r.key }))} unit="orders" total={revenue} ranked={false} />
         <Breakdown title="Top cities" rows={byCity.map((r) => ({ ...r, label: r.key }))} unit="orders" total={revenue} />
       </div>
+
+      <GstRegister rows={await gstMonths()} />
     </div>
+  );
+}
+
+/**
+ * GST register (D-082): tax invoices and credit notes issued per month (India time), net of credit notes, with a
+ * CSV per month for the accountant. By the date issued (= shipped), not the date ordered like the rest of the page.
+ */
+async function gstMonths() {
+  const since = istDayStart(`${istYmd(new Date(Date.now() - 365 * DAY)).slice(0, 7)}-01`);
+  const docs = await db.invoice.findMany({ where: { issuedAt: { gte: since } }, select: { kind: true, issuedAt: true, taxable: true, cgst: true, sgst: true, igst: true, total: true } });
+  const months = new Map<string, { invoices: number; credits: number; taxable: number; tax: number; total: number }>();
+  for (const d of docs) {
+    const k = istYmd(d.issuedAt).slice(0, 7);
+    const m = months.get(k) ?? { invoices: 0, credits: 0, taxable: 0, tax: 0, total: 0 };
+    const sign = d.kind === "credit_note" ? -1 : 1;
+    if (sign > 0) m.invoices++;
+    else m.credits++;
+    m.taxable += sign * d.taxable;
+    m.tax += sign * (d.cgst + d.sgst + d.igst);
+    m.total += sign * d.total;
+    months.set(k, m);
+  }
+  return [...months.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+}
+
+function GstRegister({ rows }: { rows: Awaited<ReturnType<typeof gstMonths>> }) {
+  const label = (ym: string) => istDayStart(`${ym}-01`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+  return (
+    <section className="card p-4">
+      <h2 className="font-semibold">GST register</h2>
+      <p className="text-xs text-muted mt-0.5">Tax invoices (issued when orders ship) less credit notes (refunds), by month. Download a month for your accountant.</p>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted mt-3">No tax invoices yet. The first is issued when an order is marked shipped.</p>
+      ) : (
+        <table className="w-full text-sm mt-3 tabular-nums">
+          <thead>
+            <tr className="text-left text-xs text-muted border-b border-line">
+              <th className="py-2 font-medium">Month</th>
+              <th className="py-2 font-medium text-right">Invoices</th>
+              <th className="py-2 font-medium text-right">Credit notes</th>
+              <th className="py-2 font-medium text-right">Taxable value</th>
+              <th className="py-2 font-medium text-right">GST</th>
+              <th className="py-2 font-medium text-right">Total</th>
+              <th className="py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([ym, m]) => (
+              <tr key={ym} className="border-b border-line last:border-0">
+                <td className="py-2">{label(ym)}</td>
+                <td className="py-2 text-right">{m.invoices}</td>
+                <td className="py-2 text-right">{m.credits}</td>
+                <td className="py-2 text-right">{formatINR(m.taxable)}</td>
+                <td className="py-2 text-right">{formatINR(m.tax)}</td>
+                <td className="py-2 text-right">{formatINR(m.total)}</td>
+                <td className="py-2 text-right">
+                  <ExportLink href={`/admin/reports/gst?month=${ym}`} className="inline-flex items-center gap-1 text-navy font-medium hover:underline">
+                    <Download className="size-3.5" /> CSV
+                  </ExportLink>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 

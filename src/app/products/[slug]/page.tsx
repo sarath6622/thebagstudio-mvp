@@ -25,7 +25,7 @@ const REVIEWS_SHOWN = 6;
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ stars?: string; photos?: string; all?: string }> };
 
 // Product, reviews, similar and bought-together items come from the data cache (D-078); stock, "my review",
-// "bought it" and recently viewed are live (D-084).
+// "bought it" and recently viewed are live (D-085).
 const load = (slug: string) => getProductBySlug(slug);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

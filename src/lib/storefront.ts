@@ -80,7 +80,7 @@ export const getHomeProducts = cached(
       db.product.findMany({ where: { active: true }, include: firstImage, orderBy: { createdAt: "desc" }, take: 8 }),
       getSales(),
     ]);
-    // Bestsellers = most units sold in paid orders (D-083); topped up with featured products while the shop
+    // Bestsellers = most units sold in paid orders (D-084); topped up with featured products while the shop
     // has too few sales to fill the row.
     const topIds = [...sales].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 16);
     const sold = topIds.length ? await db.product.findMany({ where: { id: { in: topIds }, active: true }, include: firstImage }) : [];
@@ -188,7 +188,7 @@ export const getProductReviews = cached(
 );
 
 /**
- * "Similar products" (D-084): the same kind of product, a similar price (±30%), the same colour or material,
+ * "Similar products" (D-085): the same kind of product, a similar price (±30%), the same colour or material,
  * in stock first (lib/recommend.ts rankSimilar). Candidates come from the parent category (Bags, Bottles).
  */
 export const getRelatedProducts = cached(
@@ -210,7 +210,7 @@ export const getRelatedProducts = cached(
 );
 
 /**
- * "Frequently bought together" (D-084): products other customers had in the same paid order in the last year,
+ * "Frequently bought together" (D-085): products other customers had in the same paid order in the last year,
  * at least MIN_TOGETHER different customers, corrected for products everyone buys (rankTogether). Shared by
  * everyone and only counts, so it's cached; an hour stale is fine for something that changes this slowly.
  * Stock is not filtered here (it changes faster than that): up to 6 are returned and the page keeps the first
@@ -247,7 +247,7 @@ export const MAX_CACHED_PAGE = 20;
 const browseCached = cached("browse", (f: Filters) => queryProducts(f), { tags: [CATALOG_TAG], revalidate: PRODUCTS_TTL });
 
 export async function browseProducts(f: Filters, affinity: Affinity | null = null) {
-  if (f.q) return queryProducts(f, affinity); // searches may be personal (D-084): never cached
+  if (f.q) return queryProducts(f, affinity); // searches may be personal (D-085): never cached
   if (f.page > MAX_CACHED_PAGE) return queryProducts(f);
   return browseCached(f);
 }

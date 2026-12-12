@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   const sessionsPruned = await pruneSessions();
   const otpCodesPruned = await pruneOtpCodes();
   const rateLimitsPruned = await pruneRateLimits();
-  const searchesPruned = await pruneSearchEvents(); // search log is kept 90 days (D-083)
-  const viewsPruned = await pruneProductViews(); // recently viewed, 90 days (D-084)
+  const searchesPruned = await pruneSearchEvents(); // search log is kept 90 days (D-084)
+  const viewsPruned = await pruneProductViews(); // recently viewed, 90 days (D-085)
   return NextResponse.json({ expired, sessionsPruned, otpCodesPruned, rateLimitsPruned, searchesPruned, viewsPruned });
 }

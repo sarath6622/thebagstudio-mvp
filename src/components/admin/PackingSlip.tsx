@@ -8,8 +8,11 @@ type Order = {
   items: { id: string; name: string; quantity: number; price: number }[];
 };
 
-/** One printable invoice + packing slip. Each sheet starts on a new printed page. */
-export function InvoiceSheet({ order }: { order: Order }) {
+/**
+ * One printable packing slip (what's in the parcel, with a tick box per item). Not a tax invoice: that is
+ * issued when the order ships (TaxDocumentSheet, D-082). Each sheet starts on a new printed page.
+ */
+export function PackingSlip({ order }: { order: Order }) {
   const date = order.createdAt.toLocaleDateString("en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" });
   return (
     <article className="invoice bg-white text-ink rounded-2xl border border-line p-6 md:p-8 print:border-0 print:rounded-none print:p-0 text-sm break-after-page">
@@ -19,7 +22,7 @@ export function InvoiceSheet({ order }: { order: Order }) {
           <p className="text-muted text-xs">Bags &amp; bottles · Kerala</p>
         </div>
         <div className="text-right">
-          <p className="font-semibold">Invoice</p>
+          <p className="font-semibold">Packing slip</p>
           <p className="text-xs text-muted">{order.number}</p>
           <p className="text-xs text-muted">{date}</p>
         </div>

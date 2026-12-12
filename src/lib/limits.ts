@@ -18,7 +18,7 @@ export const LIMITS = {
   pincode: { name: "pincode:ip", limit: 30, windowSec: 600 },
   /** Searches scan the catalog with ILIKE; generous for people, tight for scrapers. */
   search: { name: "search:ip", limit: 60, windowSec: 60 },
-  /** Product views and recent searches (D-084): one write/read per product page or search-box focus. */
+  /** Product views and recent searches (D-085): one write/read per product page or search-box focus. */
   views: { name: "views:ip", limit: 120, windowSec: 600 },
   history: { name: "history:ip", limit: 120, windowSec: 600 },
   /** CSV exports carry every customer's phone and address. */

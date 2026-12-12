@@ -61,7 +61,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P4.3 | Background job queue (SMS, emails, invoices, webhook processing, expiry) | Scale | ⏸ deferred 2026-12-12 · D-080 (until order notifications are built) |
 | P4.4 | Load test + flash-sale plan | Scale | ☐ |
 | P5.1 | Compliance: DPDP Act (privacy policy, consent, deletion), terms, refund policy | Launch | ☑ 2026-12-12 · v0.22.0 · D-081 (owner must fill in business details + confirm policies: docs/context/compliance.md) |
-| P5.2 | GST-compliant invoices with sequential numbering | Launch | ☐ |
+| P5.2 | GST-compliant invoices with sequential numbering | Launch | ☑ 2026-12-12 · v0.23.0 · D-082 (owner: GSTIN, HSN codes + rates per product, accountant to confirm the rules) |
 | P5.3 | Backups + tested point-in-time restore | Launch | ☐ |
 | P5.4 | Real SMS (MSG91 DLT) live | Launch | ☐ |
 | P5.5 | Razorpay live keys + launch checklist | Launch | ☐ |
@@ -431,6 +431,12 @@ The key secret never reaches the browser; only the key id does.
 - Sequential invoice numbers per financial year (separate from the order number; no gaps), seller GSTIN, HSN codes on products,
   tax breakdown (CGST/SGST vs IGST by ship-to state), and credit notes for refunds. Store a snapshot of tax on `OrderItem`
   (today it only snapshots name/price/image).
+- **Done 2026-12-12 (v0.23.0, D-082):** invoice issued when the order ships (in the same transaction; no HSN/rate, no
+  shipping), numbers `TBS/26-27/00001` from a locked counter per financial year, credit notes `CN/26-27/00001` per
+  processed refund, CGST+SGST in Kerala / IGST elsewhere, HSN + rate on products and copied onto order items, frozen
+  snapshot per document, customer + admin print pages, monthly GST register CSV, daily catch-up in the reconcile cron.
+  **Waiting on the owner:** GSTIN, HSN codes and rates for every product, and the accountant's OK on the rules below
+  (D-082). **Later:** B2B invoices (buyer's GSTIN at checkout), e-invoicing (IRN) if turnover ever passes ₹5 crore.
 
 ### P5.3 Backups
 - Confirm Neon point-in-time restore retention on the paid plan. Do one **tested** restore into a branch and write down the steps.
