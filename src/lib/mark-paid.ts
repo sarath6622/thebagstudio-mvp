@@ -8,6 +8,8 @@ import { OrderTransitionError, transitionOrder } from "./order-transition";
 import { OutOfStockError, holdStock } from "./stock";
 import { recordGatewayPayment, requestRefund } from "./ledger";
 import { sendPendingRefunds } from "./refunds";
+import { alert } from "./alerts";
+import { log } from "./log";
 
 /**
  * The ONLY way an unpaid (or expired) order becomes PAID (D-051). Used by the payment page today, and by
@@ -79,7 +81,7 @@ export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResul
 
   // A payment made against another order's gateway order isn't this order's money (replayed or tampered).
   if (source === "gateway" && order.gatewayOrderId !== input.providerOrderId) {
-    console.error(`[payments] ${input.reference} was made for gateway order ${input.providerOrderId}, not ${order.number}'s`);
+    await alert("payment_mismatch", "A payment was made for a different order's checkout; it wasn't applied.", { orderNumber: order.number, paymentId: input.reference, gatewayOrderId: input.providerOrderId });
     return fail("bad_input", "This payment belongs to a different order.");
   }
 
@@ -96,18 +98,22 @@ export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResul
         })
       : null;
   if (payment && payment.orderId !== orderId) {
-    console.error(`[payments] ${input.reference} is recorded for order ${payment.orderId}, not ${orderId}`);
+    await alert("payment_mismatch", "A payment already recorded for another order was offered to this one; it wasn't applied.", { orderNumber: order.number, paymentId: input.reference, recordedOrderId: payment.orderId });
     return fail("bad_input", "This payment belongs to a different order.");
   }
 
   /** The order can't take this gateway payment: refund it at once (once per payment, D-057) and report why. */
   const refundAndFail = async (reason: Failure["reason"], why: string, message: string) => {
     if (payment) {
-      console.error(`[payments] refunding ${input.reference} on ${order.number}: ${why}`);
+      await alert(
+        reason === "amount_mismatch" ? "payment_mismatch" : "auto_refund",
+        `A payment on ${order.number} couldn't be applied (${why}); it is being refunded.`,
+        { orderNumber: order.number, paymentId: input.reference, amount, orderTotal: order.total, reason },
+      );
       await requestRefund(db, { paymentId: payment.id, orderId, reason: why, createdBy: "system", actor: "system" });
       const sent = await sendPendingRefunds(orderId);
-      // Not sent: it stays on the admin dashboard's "Refunds to check" list.
-      if (sent.errors.length) console.error(`[payments] refund on ${order.number} not sent: ${sent.errors.join("; ")}`);
+      // Not sent: it stays on the admin dashboard's "Refunds to check" list (sendPendingRefunds alerts the owner).
+      if (sent.errors.length) log.warn("payments", "automatic refund not sent", { orderNumber: order.number, errors: sent.errors });
     }
     return fail(reason, message);
   };
@@ -175,6 +181,7 @@ export async function markOrderPaid(input: MarkPaidInput): Promise<MarkPaidResul
     }
     throw e;
   }
+  log.info("payments", "order paid", { orderNumber: order.number, orderId, amount, source, paymentId: input.reference });
   revalidatePath("/", "layout");
   return { ok: true, alreadyPaid: false };
 }

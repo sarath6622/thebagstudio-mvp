@@ -4,6 +4,7 @@ import { db } from "./db";
 import { UNPAID_STATUSES } from "./order-state";
 import { OrderTransitionError, transitionOrder } from "./order-transition";
 import { ORDER_HOLD_MINUTES, releaseStock } from "./stock";
+import { log } from "./log";
 
 /**
  * Expire unpaid orders whose stock hold ran out, putting their stock back on sale (D-050).
@@ -53,7 +54,7 @@ export function sweepExpiredOrdersSoon() {
     try {
       await expireStaleOrders();
     } catch (e) {
-      console.error("[order-expiry] sweep failed", e);
+      log.error("order-expiry", "sweep failed", {}, e);
     }
   });
 }

@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { db } from "./db";
 import { getUser } from "./auth";
 import { clientIp } from "./client-ip";
+import { log } from "./log";
 
 /**
  * The admin audit log (D-061, plan P2.3). `audit()` is called after an admin change succeeds, by the action
@@ -41,7 +42,7 @@ export async function audit(entry: AuditEntry) {
       },
     });
   } catch (e) {
-    console.error(`[audit] couldn't record ${entry.action} (${entry.summary}):`, e);
+    log.error("audit", "couldn't record an activity entry", { action: entry.action, summary: entry.summary }, e);
   }
 }
 

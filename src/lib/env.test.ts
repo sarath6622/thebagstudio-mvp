@@ -17,6 +17,7 @@ const LIVE = {
   TURNSTILE_SECRET_KEY: "s",
   BLOB_READ_WRITE_TOKEN: "b",
   OTP_DEV_MODE: "false",
+  NEXT_PUBLIC_SENTRY_DSN: "https://key@o1.ingest.sentry.io/1",
 };
 
 describe("env checks", () => {
@@ -42,6 +43,14 @@ describe("env checks", () => {
     expect(launch.join("\n")).toMatch(/test mode/);
     expect(launch.join("\n")).toMatch(/AUTH_SECRET/);
     expect(launch.join("\n")).toMatch(/CRON_SECRET/);
+  });
+
+  it("flags missing error tracking and alerts", () => {
+    const none = checkEnv({ ...LIVE, NEXT_PUBLIC_SENTRY_DSN: "" }).launch.join("\n");
+    expect(none).toMatch(/NEXT_PUBLIC_SENTRY_DSN/);
+    expect(none).toMatch(/Nobody is told/);
+    const chatOnly = checkEnv({ ...LIVE, NEXT_PUBLIC_SENTRY_DSN: "", ALERT_WEBHOOK_URL: "https://hooks.slack.com/x" }).launch.join("\n");
+    expect(chatOnly).not.toMatch(/Nobody is told/);
   });
 
   it("treats broken settings as errors everywhere", () => {

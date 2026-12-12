@@ -2,6 +2,7 @@
 
 import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -20,6 +21,7 @@ import { markOrderPaid } from "@/lib/mark-paid";
 import { recordPaymentFailure } from "@/lib/payment-failure";
 import { parseArgs, zId } from "@/lib/validate";
 import { hitLimit, tryAgainIn } from "@/lib/limits";
+import { log, requestIdFrom } from "@/lib/log";
 
 const addressSchema = z.object({
   name: z.string().trim().min(2, "Enter the recipient's name").max(80, "Name is too long"),
@@ -165,7 +167,7 @@ export async function confirmOnlinePayment(orderId: string, payload: unknown): P
 
   const verified = await gateway.verifyReturn(parsed.data);
   if (!verified.ok) {
-    console.error(`[payments] return verification failed for order ${orderId}: ${verified.reason}`);
+    log.error("payments", "payment return verification failed", { orderId, reason: verified.reason, requestId: requestIdFrom(await headers()) });
     return { ok: false, error: "We couldn't verify this payment. If money left your account, contact us with your order number." };
   }
   const p = verified.payment;

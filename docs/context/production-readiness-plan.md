@@ -50,7 +50,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P2.8 | Upload hardening (type sniffing, size, separate origin) | Auth & security | ☑ 2026-12-11 · v0.15.0 · D-067 |
 | P2.9 | Rate limiting on sensitive actions (reviews, checkout, search, PIN API) | Auth & security | ☑ 2026-12-11 · v0.16.0 · D-069 |
 | P2.10 | Show all times in India time (server renders UTC on Vercel; format with `timeZone: "Asia/Kolkata"`) | Correctness | ☑ 2026-12-12 · v0.16.1 · D-070 |
-| P3.1 | Error tracking (Sentry) + structured logs + alerts | Ops | ☐ |
+| P3.1 | Error tracking (Sentry) + structured logs + alerts | Ops | ☑ 2026-12-12 · v0.17.0 · D-071 (needs the Sentry DSN / ALERT_WEBHOOK_URL in Vercel: docs/context/monitoring-setup.md) |
 | P3.2 | Tests: unit (state machine, pricing, payments) + E2E checkout | Ops | ☐ |
 | P3.3 | CI on every PR + Dependabot + `npm audit` gate | Ops | ☐ |
 | P3.4 | Staging environment (Neon branch + Vercel preview with test keys) | Ops | ☐ |

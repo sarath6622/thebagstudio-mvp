@@ -16,6 +16,21 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.17.0",
+    date: "2026-12-12",
+    title: "Know about problems before customers tell you",
+    summary: "The shop can now report its own errors and warn the owner about payment problems, so issues get noticed and fixed quickly. It switches on once the monitoring settings are added.",
+    added: [
+      "Error tracking: when a page breaks for a customer or an admin, the details are recorded (with phone numbers hidden and no addresses, emails or login codes), so it can be found and fixed without asking the customer what they did",
+      "Alerts to the owner's phone (Telegram, Slack or similar) when something needs a person: a payment that doesn't match its order, a payment refunded automatically, a refund that didn't go through, a refused payment notification from Razorpay, problems found by the daily payment check, login texts failing, or the daily limit of login codes being reached. At most one message per kind of problem every 30 minutes",
+      "A friendly \"Something went wrong\" page with Try again and Home buttons, instead of a blank error. It shows a reference number that matches the shop's records",
+      "Admins & security lists \"Errors aren't tracked\" and \"Nobody is told about payment problems\" until monitoring is set up",
+    ],
+    changed: [
+      "Login codes are no longer written to the live site's records",
+    ],
+  },
+  {
     version: "0.16.1",
     date: "2026-12-12",
     title: "India time everywhere",

@@ -35,5 +35,5 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   // Pages only: static files, optimised images, uploaded photos, placeholders and API routes need no CSP.
-  matcher: ["/((?!_next/static|_next/image|api/|uploads/|placeholder/|brand/|favicon\\.ico|icon|apple-icon|robots\\.txt|sitemap\\.xml).*)"],
+  matcher: ["/((?!_next/static|_next/image|api/|monitoring|uploads/|placeholder/|brand/|favicon\\.ico|icon|apple-icon|robots\\.txt|sitemap\\.xml).*)"],
 };

@@ -14,6 +14,7 @@ import { audit } from "@/lib/audit";
 import { clientIp } from "@/lib/client-ip";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { checkSendLimits, checkVerifyLimit, countDailySend } from "@/lib/otp-limits";
+import { alert } from "@/lib/alerts";
 
 /**
  * Admins live in the database (D-060). ADMIN_PHONES only seeds the first owner: while the store has no
@@ -56,7 +57,7 @@ export async function requestOtp(rawPhone: string, captchaToken?: string): Promi
   try {
     await sms.sendOtp(phone, res.code);
   } catch (e) {
-    console.error(`[sms:${sms.name}] send failed`, e);
+    await alert("sms_failed", "A login code couldn't be sent by SMS: customers may not be able to log in.", { provider: sms.name, error: e instanceof Error ? e.message : String(e) });
     return { ok: false, error: "We couldn't send the SMS right now. Please try again in a minute." };
   }
   // Never put an admin's code on screen in production, even if dev mode is left on by mistake.
