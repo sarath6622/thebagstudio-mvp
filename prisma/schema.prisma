@@ -33,6 +33,14 @@ model User {
   totpLockedUntil DateTime?
   backupCodes     BackupCode[]
 
+  // Privacy notice + terms (P5.1, D-081): the version (data/business.ts POLICY_VERSION) shown at the user's
+  // latest login, and when. Login is the affirmative action; this is the record of it.
+  policyVersion    String?
+  policyAcceptedAt DateTime?
+  /// Set when the customer deleted their account (D-081): name and phone are wiped, phone becomes "deleted:<id>"
+  /// so the number can sign up afresh. The row stays only because orders (kept for tax law) point at it.
+  deletedAt        DateTime?
+
   @@index([role, createdAt]) // new customers per period (dashboard, reports)
 }
 

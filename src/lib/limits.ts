@@ -20,6 +20,8 @@ export const LIMITS = {
   search: { name: "search:ip", limit: 60, windowSec: 60 },
   /** CSV exports carry every customer's phone and address. */
   export: { name: "export:admin", limit: 20, windowSec: 3600 },
+  /** A customer's own data download (P5.1): a few a day is plenty. */
+  myData: { name: "my-data:user", limit: 5, windowSec: 86_400 },
 } as const;
 
 export type LimitName = keyof typeof LIMITS;

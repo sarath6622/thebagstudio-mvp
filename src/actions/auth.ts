@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { normalizePhone, isAdminPhone, maskPhone } from "@/lib/phone";
 import { issueOtp, verifyOtp } from "@/lib/otp";
 import { sms, otpDevMode } from "@/lib/sms";
+import { POLICY_VERSION } from "@/data/business";
 import { endSession, getSession, requireUser, revokeSessions, startSession } from "@/lib/auth";
 import { mergeGuestCart } from "@/lib/cart";
 import { isAdminRole } from "@/lib/roles";
@@ -79,9 +80,14 @@ export async function verifyOtpAction(phone: string, code: string): Promise<OtpV
   const becomeOwner = await ownerBootstrap(normalized);
   let user = await db.user.findUnique({ where: { phone: normalized } });
   const isNew = !user;
+  // Logging in follows the notice beside "Get OTP" (privacy notice + terms): record which version they saw (D-081).
+  const accepted = { policyVersion: POLICY_VERSION, policyAcceptedAt: new Date() };
   if (!user) {
-    user = await db.user.create({ data: { phone: normalized, role: becomeOwner ? "OWNER" : "CUSTOMER" } });
-  } else if (becomeOwner) {
+    user = await db.user.create({ data: { phone: normalized, role: becomeOwner ? "OWNER" : "CUSTOMER", ...accepted } });
+  } else if (user.policyVersion !== POLICY_VERSION) {
+    user = await db.user.update({ where: { id: user.id }, data: accepted });
+  }
+  if (becomeOwner && user.role !== "OWNER") {
     user = await db.user.update({ where: { id: user.id }, data: { role: "OWNER" } });
     // Role changed: sessions signed in before it end (D-059).
     await revokeSessions(user.id);

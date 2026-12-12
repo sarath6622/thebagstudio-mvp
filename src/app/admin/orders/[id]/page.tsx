@@ -12,6 +12,7 @@ import { orderLedger, refundable } from "@/lib/ledger";
 import { MANUAL_PROVIDERS } from "@/lib/refunds";
 import { RefundForm, RefundRowAction } from "@/components/admin/RefundControls";
 import { requireAdmin } from "@/lib/auth";
+import { phoneLabel } from "@/lib/phone";
 
 export const metadata = { title: "Order" };
 
@@ -204,8 +205,8 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
           <section className="card divide-y divide-line text-sm">
             <div className="p-4 space-y-1">
               <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted"><User className="size-3.5" /> Customer</h2>
-              <Link href={`/admin/customers/${order.userId}`} className="block font-semibold hover:text-brand pt-1">{order.user.name ?? order.user.phone}</Link>
-              <p className="text-muted">{order.user.phone}</p>
+              <Link href={`/admin/customers/${order.userId}`} className="block font-semibold hover:text-brand pt-1">{order.user.name ?? phoneLabel(order.user.phone)}</Link>
+              <p className="text-muted">{phoneLabel(order.user.phone)}</p>
               <div className="grid grid-cols-2 gap-2 pt-2">
                 <div className="rounded-lg bg-cream px-3 py-2">
                   <p className="text-[11px] text-muted">Orders</p>

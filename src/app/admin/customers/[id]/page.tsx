@@ -8,6 +8,7 @@ import { REVENUE_STATUSES, cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Pill } from "@/components/admin/table/ui";
 import { requireAdmin } from "@/lib/auth";
+import { phoneLabel } from "@/lib/phone";
 
 export const metadata = { title: "Customer" };
 
@@ -104,7 +105,7 @@ export default async function AdminCustomer({ params }: { params: Promise<{ id: 
               <Pill tone={segment.tone}>{segment.label}</Pill>
               {isAdminRole(user.role) && <Pill tone="navy">{ROLE_LABEL[user.role]}</Pill>}
             </div>
-            <p className="text-xs text-muted">{user.phone} · customer since {day(user.createdAt)}</p>
+            <p className="text-xs text-muted">{phoneLabel(user.phone)} · customer since {day(user.createdAt)}</p>
           </div>
           <div className="flex gap-2 ml-auto">
             <a href={`tel:+91${phone10}`} className="btn-outline h-10 px-3 text-sm"><Phone className="size-4" /> Call</a>

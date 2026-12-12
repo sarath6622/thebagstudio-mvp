@@ -73,6 +73,33 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - Order statuses: PENDING_PAYMENT → PAID → SHIPPED → DELIVERED; PAYMENT_FAILED; CANCELLED; EXPIRED (unpaid past its hold, v0.7.3). Stock follows `stockReserved`, not the status: cancelling or expiring returns whatever the order holds.
 - **Order state machine (v0.7.2, D-049).** `lib/order-state.ts` (pure, client-safe) is the only place that decides which status moves are allowed and by whom (`customer` / `admin` / `system` = payment gateway or jobs): `canTransition`, `nextStatuses`, `transitionError` (owner-friendly refusal text). It also owns `ORDER_STATUSES`, `ORDER_STATUS_LABEL`, `REVENUE_STATUSES`, `UNPAID_STATUSES`; `lib/utils.ts` re-exports mutable copies for older imports (Prisma `in` rejects readonly arrays). `lib/order-transition.ts` `transitionOrder(client, { orderId, from, to, actor, data?, message? })` is the **only writer of `Order.status`**: it checks the rule, does a guarded `updateMany where { id, status: from }`, throws `OrderTransitionError` if the order changed meanwhile, and logs the `OrderEvent`. Call it inside the same `$transaction` as any stock change, so a lost race rolls the stock back (verified against Postgres: two concurrent "mark paid" calls → one wins, stock taken once). `system` can never move an order backwards after payment (late/duplicate webhooks); the admin may step back one step (SHIPPED → PAID, DELIVERED → SHIPPED) to fix a mis-click. Unit tests: `src/lib/order-state.test.ts` (`npm test`, Vitest) cover every from × to × actor. New statuses (REFUND_PENDING, REFUNDED in P1.4) are added by the plan items that produce them; add them to `ORDER_STATUSES`, `RULES`, the label map, `StatusBadge`, the order filters and both `STEP_OF`/`STEPS` maps.
 
+## Policies and customer data (v0.22.0, D-081; guide: `docs/context/compliance.md`)
+- **`src/data/business.ts`** (no `server-only`; the footer, pages, `lib/env.ts` and client components import it):
+  - business details (`null` until the owner gives them), policy numbers (reusing `lib/money.ts` constants),
+    `POLICY_VERSION` / `POLICIES_UPDATED`, `missingBusinessDetails()` and `DELETE_CONFIRM_WORD`.
+  - `lib/env.ts` `checkEnv(env, missing = missingBusinessDetails())` lists the missing details as a launch item.
+- **Pages** in the route group `src/app/(legal)/` (`/contact`, `/shipping`, `/returns`, `/privacy`, `/terms`,
+  `/account-deleted`):
+  - shared `layout.tsx` (`PolicyNav` pills, a client component reading the pathname) and `loading.tsx`;
+  - each page wraps its sections in `components/PolicyPage.tsx` (title, "Last updated", body styling);
+  - `<Detail value>` shows a highlighted "[to be added]" for missing details;
+  - link list: `components/policy-links.ts`, a plain module because server components can't import data from a
+    `"use client"` file.
+- **Footer** (`components/Footer.tsx`): now on phones too (bottom padding for the bottom nav), with the policy links
+  and the legal name and address.
+- **Notice → consent:** the login form's line under "Get OTP", and `PolicyNote` in `CheckoutForm`.
+  `verifyOtpAction` sets `User.policyVersion`/`policyAcceptedAt` on sign-up, or when `POLICY_VERSION` changed.
+- **Customer rights** (`lib/my-data.ts`, server-only, called only with the signed-in user's id):
+  - `exportMyData` → `GET /account/data` (route handler, `requireUser`, `myData` limit 5/day, JSON attachment).
+  - `canDeleteAccount` / `deleteMyAccount` → `actions/account.ts` `deleteAccount` (typed confirmation). The action
+    writes the `AuditLog` row itself, without phone or name (`audit()` would copy the actor's phone), deletes photo
+    files (`lib/uploads.ts` `deleteImages`: only our Blob/disk files), clears the cookie and redirects to
+    `/account-deleted`.
+  - Deleted users keep `phone = "deleted:<id>"` and `deletedAt`; `lib/phone.ts` `phoneLabel()` shows "Deleted account"
+    in the admin.
+- **Retention:** `pruneSessions` (`lib/auth.ts`) and `pruneOtpCodes` (`lib/otp.ts`) use
+  `policy.retention.loginRecordDays` (365), from the daily expire-orders cron.
+
 ## Security headers and CSP (v0.14.0, D-065)
 - `lib/csp.ts` (pure, edge-safe, tested) owns the policy: `buildCsp(nonce, { dev })`, `STATIC_SECURITY_HEADERS`. **New third-party script, frame, image host or API → add it to the lists at the top of `lib/csp.ts`, nowhere else.**
 - `next.config.ts` `headers()` adds HSTS (2 years, no preload), `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy` (payment only for us and Razorpay) to every response; `poweredByHeader: false`.

@@ -7,6 +7,7 @@ import { customerRows } from "@/lib/admin-customers";
 import { PageHeader, TableCard, Table, EmptyRow, Pill, StatCard } from "@/components/admin/table/ui";
 import { SearchFilter, SelectFilter, ClearFilters, TabFilter, SortTh, Pagination, Toolbar } from "@/components/admin/table/filters";
 import { requireAdmin } from "@/lib/auth";
+import { phoneLabel } from "@/lib/phone";
 
 export const metadata = { title: "Customers" };
 
@@ -84,7 +85,7 @@ export default async function AdminCustomers({ searchParams }: { searchParams: P
                     {r.orders >= 2 && <Pill tone="gold">Repeat</Pill>}
                   </Link>
                 </td>
-                <td className="whitespace-nowrap tabular-nums">{r.phone}</td>
+                <td className="whitespace-nowrap tabular-nums">{phoneLabel(r.phone)}</td>
                 <td>{r.city ?? <span className="text-muted">—</span>}</td>
                 <td className="text-right tabular-nums">{r.orders}{r.allOrders > r.orders && <span className="text-xs text-muted"> / {r.allOrders}</span>}</td>
                 <td className="text-right font-semibold tabular-nums whitespace-nowrap">{formatINR(r.spent)}</td>

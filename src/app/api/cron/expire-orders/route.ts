@@ -3,6 +3,7 @@ import { expireStaleOrders } from "@/lib/order-expiry";
 import { isCronRequest } from "@/lib/cron-auth";
 import { pruneSessions } from "@/lib/auth";
 import { pruneRateLimits } from "@/lib/rate-limit";
+import { pruneOtpCodes } from "@/lib/otp";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,9 @@ export async function GET(req: Request) {
     expired += r.expired;
     if (!r.more) break;
   }
-  // Housekeeping: sessions that ended over a week ago (D-059).
+  // Housekeeping (retention, D-081): sessions and login codes older than a year, spent rate-limit counters.
   const sessionsPruned = await pruneSessions();
+  const otpCodesPruned = await pruneOtpCodes();
   const rateLimitsPruned = await pruneRateLimits();
-  return NextResponse.json({ expired, sessionsPruned, rateLimitsPruned });
+  return NextResponse.json({ expired, sessionsPruned, otpCodesPruned, rateLimitsPruned });
 }

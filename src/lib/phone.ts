@@ -18,3 +18,9 @@ export function isAdminPhone(e164: string) {
     .map((p) => normalizePhone(p.trim()))
     .includes(e164);
 }
+
+/** Deleted accounts keep a placeholder phone ("deleted:<id>", D-081) so their orders still link to a user. */
+export const isDeletedPhone = (phone: string) => phone.startsWith("deleted:");
+
+/** A user's phone for the admin: the number, or "Deleted account". */
+export const phoneLabel = (phone: string) => (isDeletedPhone(phone) ? "Deleted account" : phone);

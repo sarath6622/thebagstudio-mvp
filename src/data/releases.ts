@@ -16,6 +16,27 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.22.0",
+    date: "2026-12-12",
+    title: "Policies, contact details and control over your data",
+    summary: "The shop now has the pages a real store needs (and Razorpay asks for before going live): contact, shipping, returns and refunds, privacy and terms. Customers can download or delete their own data. The business's legal name, address and grievance officer still need to be filled in before launch.",
+    added: [
+      "Contact us, Shipping, Returns & refunds, Privacy notice and Terms pages, linked from the footer on every page and from the account page",
+      "The footer now shows on phones too, with links to these pages",
+      "Download my data: on their account page, a customer can download everything the shop holds about them",
+      "Delete my account: a customer can delete their account themselves. Their name, number, saved address, cart, reviews and photos are erased; past orders are kept for tax records. It waits until any open order has been delivered or cancelled",
+      "The login page and checkout say which terms and policies apply, with links, and the shop records which version of the privacy notice each customer accepted",
+      "Owners: \"Ready for real customers?\" now lists the business details still missing (legal name, address, contact, grievance officer)",
+    ],
+    changed: [
+      "Records of logins and signed-in devices are kept for a year (as India's data protection rules require), then deleted automatically",
+      "Admin pages show \"Deleted account\" for customers who deleted their account",
+    ],
+    fixed: [
+      "Logging out now fully removes the login cookie from the browser",
+    ],
+  },
+  {
     version: "0.21.1",
     date: "2026-12-12",
     title: "Order pages that stay fast as the shop grows",

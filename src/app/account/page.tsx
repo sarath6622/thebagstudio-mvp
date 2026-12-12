@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Package, LayoutDashboard, LogOut, Sparkles, MonitorSmartphone } from "lucide-react";
+import { ChevronRight, Package, LayoutDashboard, LogOut, Sparkles, MonitorSmartphone, LifeBuoy, ShieldCheck, Download } from "lucide-react";
 import { currentVersion } from "@/data/releases";
 import { getSession, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -8,6 +8,8 @@ import { isAdminRole } from "@/lib/roles";
 import { logout, logoutEverywhere } from "@/actions/auth";
 import { maskPhone } from "@/lib/phone";
 import { NameEditor } from "@/components/NameEditor";
+import { DeleteAccount } from "@/components/DeleteAccount";
+import { policy } from "@/data/business";
 
 export const metadata: Metadata = { title: "Your account" };
 
@@ -36,6 +38,7 @@ export default async function AccountPage() {
       <nav className="card divide-y divide-line">
         <Row href="/orders" icon={<Package className="size-5" />} label="Your orders" />
         {isAdminRole(user.role) && <Row href="/admin" icon={<LayoutDashboard className="size-5" />} label="Admin panel" />}
+        <Row href="/contact" icon={<LifeBuoy className="size-5" />} label="Help, returns & policies" />
         <Row href="/releases" icon={<Sparkles className="size-5" />} label={`What's new · v${currentVersion}`} />
       </nav>
       <section className="card p-5" aria-labelledby="devices">
@@ -55,6 +58,17 @@ export default async function AccountPage() {
           <button className="text-sm font-medium text-red-700 underline underline-offset-2">Log out of all devices</button>
         </form>
         <p className="text-xs text-muted mt-1">Use this if you lost a phone or signed in on someone else&apos;s device.</p>
+      </section>
+      <section className="card p-5 space-y-3" aria-labelledby="your-data">
+        <h2 id="your-data" className="font-semibold flex items-center gap-2"><ShieldCheck className="size-4 text-brand" /> Your data</h2>
+        <p className="text-sm text-muted">
+          See everything we hold about you, or delete your account. The <Link href="/privacy" className="underline underline-offset-2">privacy notice</Link> explains what we keep and why.
+        </p>
+        {/* A plain link: the file downloads; no client code needed. */}
+        <a href="/account/data" download className="btn-outline h-11 w-full">
+          <Download className="size-4" /> Download my data
+        </a>
+        {user.role === "CUSTOMER" && <DeleteAccount orderYears={policy.retention.orderYears} />}
       </section>
       <form action={logout}>
         <button className="btn-outline w-full h-12 text-red-700">

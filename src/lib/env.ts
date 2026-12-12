@@ -11,6 +11,7 @@
  */
 
 import { APP_ENVS, appEnv } from "./app-env";
+import { missingBusinessDetails } from "@/data/business";
 
 type Env = Record<string, string | undefined>;
 export type EnvReport = { errors: string[]; launch: string[] };
@@ -20,7 +21,8 @@ const set = (v?: string) => !!v && v.trim() !== "";
 
 export const isLaunched = (env: Env = process.env) => env.LAUNCHED === "true";
 
-export function checkEnv(env: Env = process.env): EnvReport {
+/** `missing`: business details not filled in yet (data/business.ts); a parameter so tests can choose. */
+export function checkEnv(env: Env = process.env, missing: string[] = missingBusinessDetails()): EnvReport {
   const errors: string[] = [];
   const launch: string[] = [];
 
@@ -58,6 +60,7 @@ export function checkEnv(env: Env = process.env): EnvReport {
   if (!set(env.NEXT_PUBLIC_SENTRY_DSN)) launch.push("Errors aren't tracked (NEXT_PUBLIC_SENTRY_DSN isn't set): crashes and payment problems only reach the server log.");
   if (!set(env.NEXT_PUBLIC_SENTRY_DSN) && !set(env.ALERT_WEBHOOK_URL)) launch.push("Nobody is told about payment problems: set ALERT_WEBHOOK_URL (Telegram/Slack) or Sentry with an alert rule.");
   if (!set(env.BLOB_READ_WRITE_TOKEN)) launch.push("Product photos are saved to the server's disk (BLOB_READ_WRITE_TOKEN isn't set); on Vercel they'd be lost.");
+  if (missing.length) launch.push(`The shop's business details aren't all filled in (src/data/business.ts): ${missing.join(", ")}. The policy pages, contact page and footer need them, and so do Razorpay and the e-commerce consumer rules.`);
 
   return { errors, launch };
 }

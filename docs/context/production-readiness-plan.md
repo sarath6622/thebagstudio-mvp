@@ -58,9 +58,9 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P3.5 | Uptime checks + health endpoint | Ops | ☑ 2026-12-12 · v0.20.1 · D-077 (Better Stack monitors still to create) |
 | P4.1 | Catalog caching (stop `force-dynamic` on hot pages) | Scale | ☑ 2026-12-12 · v0.21.0 · D-078 |
 | P4.2 | DB connection pooling + query/index review under load | Scale | ☑ 2026-12-12 · v0.21.1 · D-079 (search index and read replica not needed yet) |
-| P4.3 | Background job queue (SMS, emails, invoices, webhook processing, expiry) | Scale | ☐ |
+| P4.3 | Background job queue (SMS, emails, invoices, webhook processing, expiry) | Scale | ⏸ deferred 2026-12-12 · D-080 (until order notifications are built) |
 | P4.4 | Load test + flash-sale plan | Scale | ☐ |
-| P5.1 | Compliance: DPDP Act (privacy policy, consent, deletion), terms, refund policy | Launch | ☐ |
+| P5.1 | Compliance: DPDP Act (privacy policy, consent, deletion), terms, refund policy | Launch | ☑ 2026-12-12 · v0.22.0 · D-081 (owner must fill in business details + confirm policies: docs/context/compliance.md) |
 | P5.2 | GST-compliant invoices with sequential numbering | Launch | ☐ |
 | P5.3 | Backups + tested point-in-time restore | Launch | ☐ |
 | P5.4 | Real SMS (MSG91 DLT) live | Launch | ☐ |
@@ -402,6 +402,10 @@ The key secret never reaches the browser; only the key id does.
 - Inngest or Upstash QStash (both work on Vercel). Move these into jobs: SMS sends, order emails/WhatsApp, invoice PDFs, webhook
   processing (after the fast 200), reservation expiry (P0.2), reconciliation (P1.5), and image processing.
   Jobs retry with backoff and are idempotent.
+- **Deferred 2026-12-12 by the owner (D-080):** nothing that exists needs a queue yet (login SMS must be instant, no order
+  notifications, invoices are HTML pages, webhooks lean on Razorpay's 24 h retries, expiry has the `after()` sweep).
+  Pick it up together with order SMS/WhatsApp (after P5.4). The team is on Vercel Hobby (non-commercial only, daily
+  crons): the live store needs Pro anyway, and Pro allows per-minute crons.
 
 ### P4.4 Load test + flash-sale plan
 - k6 against staging: browse at 500 rps, checkout at 50 rps. Watch DB connections and p95 latency.
@@ -417,6 +421,11 @@ The key secret never reaches the browser; only the key id does.
   breach-response contact, and a data-retention policy (OTP rows, sessions, logs).
 - Pages: privacy policy, terms, shipping, and refund/cancellation policy (Razorpay requires these on the site for live approval).
   Business name, address and contact visible in the footer.
+- **Done 2026-12-12 (v0.22.0, D-081):** five policy pages (`src/app/(legal)/`) fed by `src/data/business.ts`, footer
+  on phones too, notice at login with the accepted version recorded, "Download my data" and "Delete my account"
+  (orders kept 8 years for GST), one-year retention of login records, breach steps in `docs/context/compliance.md`.
+  **Waiting on the owner:** legal name, address, contact, grievance officer, GSTIN; confirm the policy numbers; have
+  the pages reviewed. The launch checklist lists what's missing.
 
 ### P5.2 GST invoices
 - Sequential invoice numbers per financial year (separate from the order number; no gaps), seller GSTIN, HSN codes on products,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Smartphone } from "lucide-react";
 import { requestOtp, verifyOtpAction, saveName } from "@/actions/auth";
@@ -196,6 +197,12 @@ function LoginSteps({ next, loggedIn, getToken }: { next: string; loggedIn: bool
       <button className="btn-accent w-full h-12" disabled={pending || phone.length !== 10}>
         {pending ? "Sending…" : "Get OTP"}
       </button>
+      {/* The notice before consent (DPDP, D-081): logging in records that this version was accepted. */}
+      <p className="text-xs text-muted text-center">
+        By continuing, you agree to our{" "}
+        <Link href="/terms" className="underline underline-offset-2">Terms</Link> and{" "}
+        <Link href="/privacy" className="underline underline-offset-2">Privacy notice</Link>.
+      </p>
     </form>
   );
 }

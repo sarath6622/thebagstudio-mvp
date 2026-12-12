@@ -1,4 +1,5 @@
 import "server-only";
+import { policy } from "@/data/business";
 import { cache } from "react";
 import { createHash, randomBytes } from "crypto";
 import { cookies, headers } from "next/headers";
@@ -144,7 +145,9 @@ export async function endSession() {
   const s = await loadSession();
   if (s) await db.session.updateMany({ where: { id: s.id, revokedAt: null }, data: { revokedAt: new Date() } });
   const store = await cookies();
-  store.delete(SESSION_COOKIE);
+  // Expire it with the attributes it was set with: a bare delete() sends no Secure flag, and browsers ignore
+  // a Set-Cookie for a __Host- cookie without it, so the cookie used to survive logout on production.
+  store.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
   store.delete(LEGACY_SESSION_COOKIE);
 }
 
@@ -157,9 +160,12 @@ export async function revokeSessions(userId: string, opts: { except?: string } =
   return res.count;
 }
 
-/** Delete sessions that ended more than a week ago (daily cron). */
+/**
+ * Delete sessions that ended more than `policy.retention.loginRecordDays` ago (daily cron). Kept that long as
+ * the record of who signed in from where (DPDP Rules 2025, rule 8(3): a year of processing logs; D-081).
+ */
 export async function pruneSessions() {
-  const cutoff = new Date(Date.now() - 7 * DAY);
+  const cutoff = new Date(Date.now() - policy.retention.loginRecordDays * DAY);
   const res = await db.session.deleteMany({ where: { OR: [{ expiresAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }] } });
   return res.count;
 }

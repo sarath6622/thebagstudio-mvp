@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
+import Link from "next/link";
 import { Banknote, Check, ChevronDown, Loader2, Lock, MapPin, RotateCcw, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
 import { placeOrder, type CheckoutState } from "@/actions/orders";
 import { STATES, type PincodeInfo } from "@/lib/india";
@@ -162,6 +163,7 @@ export function CheckoutForm({
           <p role="alert" className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm text-red-800">{state.error}</p>
         )}
 
+        <PolicyNote className="lg:hidden" />
         <Reassurance className="lg:hidden" />
       </div>
 
@@ -174,6 +176,7 @@ export function CheckoutForm({
             <Lock className="size-4" /> {cta}
           </button>
           <p className="mt-2.5 text-xs text-muted text-center">Pay by UPI, card, net banking or cash on delivery on the next step.</p>
+          <PolicyNote className="mt-2" />
         </div>
         <Reassurance />
       </aside>
@@ -219,6 +222,17 @@ function Section({
       </div>
       {children}
     </section>
+  );
+}
+
+/** What placing the order agrees to (P5.1): the terms and the delivery / returns rules. */
+function PolicyNote({ className = "" }: { className?: string }) {
+  return (
+    <p className={cn("text-xs text-muted text-center", className)}>
+      By placing this order you agree to our <Link href="/terms" className="underline underline-offset-2">Terms</Link>,{" "}
+      <Link href="/shipping" className="underline underline-offset-2">Shipping</Link> and{" "}
+      <Link href="/returns" className="underline underline-offset-2">Returns &amp; refunds</Link> policies.
+    </p>
   );
 }
 

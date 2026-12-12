@@ -422,3 +422,66 @@ Before: Prisma's own Rust engine on Neon's pooled URL, no pool size or timeouts 
   - **Home "review photos" query** (23 ms at 30,000 reviews: Prisma sorts photos through a join). It's cached for 5 min (D-078), so it runs a few times an hour.
   - `CREATE INDEX CONCURRENTLY`: Prisma runs migrations in a transaction, which forbids it; the tables are small now. Future indexes on big tables should use a hand-written migration without a transaction.
 - **Region (for the live store's setup):** staging's Neon is in `aws-us-east-2` (Ohio) and Vercel functions default to `iad1` (Washington), which are close to each other. Customers are in India: create the live Neon project in **`aws-ap-southeast-1` (Singapore)**, the nearest Neon region (no Mumbai), and set the live Vercel project's **Function Region to `sin1`** in its dashboard (Settings → Functions), not in `vercel.json`, which staging shares. Functions and database must be in the same region: every page makes several database round trips.
+
+**D-080 · Background jobs (P4.3) deferred** (2026-12-12, plan P4.3)
+The owner chose to skip P4.3 for now and do the launch blockers (P5.x) first.
+- **Why it can wait:** of the plan's list, only some exist, and none needs a queue today:
+  - Login-code SMS has to go out during the request: the customer is waiting for it.
+  - Order emails/WhatsApp aren't built.
+  - Invoices are HTML pages, not PDFs.
+  - Razorpay webhooks are processed during the request; on failure we answer 500 and Razorpay retries for 24 h (D-056).
+  - Expiring unpaid orders: the `after()` sweep (at most once a minute per instance) plus a daily cron (D-050).
+  - Reconciliation is daily plus a button (D-058); upload images are re-encoded during the request in well under a second.
+- **Found while deciding:**
+  - The Vercel team `sector-7` is on **Hobby**. Vercel allows Hobby for personal, non-commercial use only, so the live
+    store needs **Pro** (about $20/month), which also allows crons every minute (Hobby: once a day; more frequent
+    schedules fail the deploy).
+  - Options compared for when it's picked up:
+    - **Our own Postgres job table:** run in `after()`, retried by a per-minute cron on Pro. No new vendor. Recommended.
+    - **Inngest:** free tier of 50,000 runs a month.
+    - **Upstash QStash:** free tier of 1,000 messages a day, and each retry counts as one.
+    - **Vercel Queues:** still in beta.
+- **Revisit:** when order SMS/WhatsApp notifications are built (after P5.4), or when the team moves to Pro (then also make
+  the expiry cron every 5 minutes and reconciliation hourly).
+
+**D-081 · Compliance: policy pages, notice at login, customer data download and deletion, retention** (2026-12-12, v0.22.0, plan P5.1)
+Razorpay's live activation and the Consumer Protection (E-Commerce) Rules 2020 need policy pages and the business's
+details on the site. The DPDP Act 2023 + Rules 2025 (most duties from 13 May 2027) need a notice before consent,
+rights handling, retention and breach steps. Full guide: `docs/context/compliance.md`.
+- **One source of truth:** `src/data/business.ts`.
+  - Business details are `null` until the owner gives them. Pages show a highlighted "[to be added]".
+    `missingBusinessDetails()` is a launch item in `lib/env.ts` (`checkEnv(env, missing)`; `LAUNCHED=true` refuses
+    to start).
+  - Policy numbers reuse the checkout's own constants (`FREE_SHIPPING_ABOVE`, `SHIPPING_FEE`) and are checked
+    against `ORDER_HOLD_MINUTES` (`business.test.ts`).
+  - Nothing was invented: no legal name, address or officer.
+- **Pages:** route group `src/app/(legal)/`, so URLs stay `/privacy`, `/terms`, `/shipping`, `/returns`, `/contact` and
+  share one layout, policy pills and a skeleton. The privacy notice follows rule 3's checklist (each data item and its
+  purpose, processors, retention, rights, withdrawal, Board complaint). Drafts for the owner and a lawyer to confirm.
+- **Notice, not a checkbox:** the login form says "By continuing, you agree to our Terms and Privacy notice"
+  (links), and logging in is the affirmative act. `User.policyVersion`/`policyAcceptedAt` record which version was
+  accepted; a new `POLICY_VERSION` is recorded at the next login. A mandatory tick-box was rejected: friction on a
+  phone login for no extra protection, since orders rely on "legitimate use" (s.7(a)) anyway. Checkout shows which
+  policies an order agrees to. The old unlinked line under the login card was removed.
+- **Self-serve rights** (`lib/my-data.ts`):
+  - **Download:** `/account/data`, JSON, 5 a day. Excludes the admin's private order note, internal ids, and token or
+    code hashes.
+  - **Delete:** the customer types DELETE.
+    - Refused while an order is open (unpaid, or paid and not delivered) and for staff accounts.
+    - Erases name, phone (→ `deleted:<id>`, the number can sign up afresh), addresses, cart, reviews and photos (files
+      too, `deleteImages`), sessions, login codes and two-step secrets. A transaction re-checks for an order placed
+      in another tab (`OpenOrderError`).
+    - Keeps orders, payments and refunds, with their delivery details, for 8 years (GST).
+    - The user row stays (orders point at it) with `deletedAt`; the admin shows "Deleted account" (`phoneLabel`).
+    - Proof: an `AuditLog` row `customer.delete_account`, with no phone or name.
+  - A request-only process (customer asks, owner deletes) was rejected: slower, and needs an admin tool anyway.
+- **Retention:** sessions and login codes are kept 365 days after they end, then deleted by the daily cron (rule
+  8(3): processing logs for at least a year). Supersedes D-059's 7 days for sessions. Rate-limit counters stay
+  short-lived (they're counters, not logs).
+- **Footer on phones:** it was desktop-only. Now it shows everywhere, with policy links in two columns and padding for
+  the bottom nav, so the legal name and policies are reachable on the device most customers use.
+- **Fixed on the way:** logout left the `__Host-tbs_sid` cookie on production builds. `cookies().delete()` sends no
+  `Secure`, so browsers ignore it for a `__Host-` cookie. `endSession()` now sets the cookie empty with `maxAge: 0` and
+  its original attributes. Account deletion depends on this; the E2E checks the cookie is gone.
+- **Not done:** deleting orders after 8 years (first due 2034); consent for marketing (none is sent); cookie banner
+  (only the strictly necessary session cookie is set; there's no tracking).
