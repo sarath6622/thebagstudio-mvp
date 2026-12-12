@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 import { STATIC_SECURITY_HEADERS } from "./src/lib/csp";
+import { isProduction } from "./src/lib/app-env";
 
 const nextConfig: NextConfig = {
   // The E2E tests run their own server next to your dev server; a separate build folder keeps them apart.
@@ -13,7 +14,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Security headers on every response (D-065). The CSP is added per page by the proxy (src/proxy.ts) (it needs a nonce).
   async headers() {
-    return [{ source: "/:path*", headers: STATIC_SECURITY_HEADERS }];
+    // Only the live store may appear in search results (D-076): every other copy says noindex on every response.
+    const noindex = isProduction() ? [] : [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+    return [{ source: "/:path*", headers: [...STATIC_SECURITY_HEADERS, ...noindex] }];
   },
 };
 

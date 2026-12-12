@@ -7,6 +7,7 @@ import { Footer } from "@/components/Footer";
 import { getCartCount } from "@/lib/cart";
 import { getSession } from "@/lib/auth";
 import { StoreOnly } from "@/components/StoreOnly";
+import { EnvBanner } from "@/components/EnvBanner";
 import { sweepExpiredOrdersSoon } from "@/lib/order-expiry";
 
 const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], display: "swap" });
@@ -31,6 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body className={`${montserrat.variable} ${poppins.variable} font-sans antialiased min-h-dvh flex flex-col`}>
+        <EnvBanner />
         <StoreOnly><Header /></StoreOnly>
         <main className="flex-1 pb-safe">{children}</main>
         <StoreOnly>

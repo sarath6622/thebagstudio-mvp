@@ -80,6 +80,7 @@ There is no REST API. Pages read data directly via Prisma in Server Components; 
 - Mode: **report-only** unless `CSP_ENFORCE=true`. Browsers POST violations to `/api/csp-report`, logged as a `csp` "policy violation" line (directive, blocked, page). "Not enforced" is a launch item (`lib/env.ts`).
 
 ## Tests (v0.18.0, D-073) and CI (v0.19.1, D-075)
+- **Releasing:** push `main` (CI gate) → staging → check → `npm run promote` (D-076).
 - **CI is local:** `npm run ci` (`scripts/ci.mjs`) runs every check in order (validate, tsc, lint errors, unit, audit, migration drift on a fresh `tbs-drift` DB, integration, prod E2E). `.githooks/pre-push` runs it before any push to `main` and posts a `local-ci` commit status; `npm run ci -- --pr <n>` checks a PR in a temporary worktree. `.github/workflows/ci.yml` is the same pipeline for GitHub runners, manual-only. Dependabot: `.github/dependabot.yml`. Security pins live in package.json `overrides` (D-075).
 - `npm test`: unit tests (`src/**/*.test.ts`, Vitest on UTC). `npm run test:db`: `src/**/*.db.test.ts` against a throwaway Postgres (`scripts/test-db.mjs` → `prisma dev -n tbs-test`, or `TEST_DATABASE_URL`); factories and `resetDb` in `src/test/fixtures.ts`, Next request APIs mocked in `src/test/db-setup.ts`. `npm run test:e2e`: Playwright specs in `e2e/` (`scripts/test-e2e.mjs` → `prisma dev -n tbs-e2e`, seeded; its own server on :3200 built into `.next-e2e`, test gateway, CSP enforced; `E2E_SERVER=prod` for a production build). Test-only phones/PIN/secret in `e2e/constants.ts`.
 - **New payment, stock or order logic gets a `*.db.test.ts`; a new customer or admin flow gets a step in `e2e/`.** Run `E2E_SERVER=prod npm run test:e2e` before releasing anything that touches auth, forms or navigation (production-only behaviour: D-068, D-072).
@@ -177,7 +178,7 @@ Local dev DB is `prisma dev` (PGlite-based); its URLs need `&pgbouncer=true&conn
 - Home (`src/app/(home)/page.tsx`; route group so its skeleton wraps only `/`, D-072): hero = charcoal gradient panel + `hero-bags.webp` (wall recoloured to charcoal), then Shop by category (the 3-box trust strip under the hero was removed in v0.6.1; the same promises remain on product pages and checkout); copy "Kerala's leading bag retailer / Bags for every journey."
 
 ## Deployment (Vercel)
-- Project `thebagstudio-mvp` (team `sector-7`), Git integration on `main`. Every push to `main` deploys to production at https://thebagstudio-mvp.vercel.app.
+- **Environments (D-076):** project `thebagstudio-mvp` (team `sector-7`) is **staging**: every push to `main` deploys it (its Vercel "Production" scope) at https://thebagstudio-mvp.vercel.app, `APP_ENV=staging`. Branch/PR pushes make **preview** deployments (Preview scope, `APP_ENV=preview`, Neon branch `preview` via `npm run preview-db`). The **live store** will be a separate Vercel project + Neon project deploying the `production` branch (`APP_ENV=production`), moved only with `npm run promote`. `lib/app-env.ts` tells them apart (banner, noindex, live-key guard).
 - Build: the `vercel-build` script runs `prisma generate && prisma migrate deploy && next build`, so migrations apply on each deploy.
 - Local folder is linked (`.vercel/`, gitignored). `vercel link` also wrote `.env.local` (OIDC + Blob token), which overrides `.env`, so local uploads currently go to the production Blob store.
 - **Production env vars (all marked Sensitive, can't be pulled back):**
@@ -188,7 +189,7 @@ Local dev DB is `prisma dev` (PGlite-based); its URLs need `&pgbouncer=true&conn
   - `ADMIN_DEMO_PIN`
   - `MSG91_API_KEY` (kept for later)
   - `BLOB_READ_WRITE_TOKEN` (store `thebagstudio-photos`; set for all environments)
-- Preview environment has no DB vars yet, so preview builds would fail.
+- Preview environment: its own variables, set by `npm run preview-db -- setup` (D-076).
 - Set env from the CLI: `printf '%s' "$VALUE" | npx vercel env add NAME production --force`. Strip quotes from `.env` values first.
 - Neon is managed outside Vercel. Its pooled URL is in local `.env` as `NEON_DATABASE_URL`. To migrate prod by hand: `DATABASE_URL=<pooled> DATABASE_URL_UNPOOLED=<direct> npx prisma migrate deploy`.
 - Seeding: `prisma/seed.ts` wipes catalog, orders and reviews (keeps users), so only use it on an empty store. `SEED_REVIEWS=false` loads the catalog without sample reviewers or reviews; production was seeded this way on 2026-12-09 (21 demo products).

@@ -1,9 +1,17 @@
 #!/bin/sh
-# Local CI gate (plan P3.3, D-075): a push to main deploys QA (and later production), so the full
-# `npm run ci` must pass first. Other branches push without checks. Emergency only: git push --no-verify.
+# Local gates (D-075, D-076). Emergency only: git push --no-verify.
+# - main deploys staging: the full `npm run ci` must pass first.
+# - production deploys the live store: only commits already on main with local-ci and the staging deploy green,
+#   fast-forward only (scripts/promote.mjs --check; `npm run promote` is the normal way).
+# Other branches push without checks.
 # Installed by `npm install` (scripts/install-hooks.mjs sets core.hooksPath=.githooks).
 zero=0000000000000000000000000000000000000000
 while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/production" ]; then
+    [ "$local_sha" = "$zero" ] && { echo "Refusing to delete the production branch."; exit 1; }
+    node scripts/promote.mjs --check "$local_sha" < /dev/null || { echo "Push to production stopped (see above)."; exit 1; }
+    continue
+  fi
   [ "$remote_ref" = "refs/heads/main" ] || continue
   [ "$local_sha" = "$zero" ] && continue # deleting the branch: nothing to test
   echo "Pushing to main: running the local CI first (npm run ci, a few minutes)…"

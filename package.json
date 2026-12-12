@@ -1,6 +1,6 @@
 {
   "name": "thebagstudio-mvp",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -20,7 +20,9 @@
     "test": "vitest run",
     "test:db": "node scripts/test-db.mjs",
     "test:e2e": "node scripts/test-e2e.mjs",
-    "ci": "node scripts/ci.mjs"
+    "ci": "node scripts/ci.mjs",
+    "promote": "node scripts/promote.mjs",
+    "preview-db": "node --env-file-if-exists=.env scripts/preview-db.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

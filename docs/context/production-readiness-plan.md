@@ -54,7 +54,7 @@ real orders and real money, and to scale on load, **without a rewrite**.
 | P3.2 | Tests: unit (state machine, pricing, payments) + E2E checkout | Ops | ☑ 2026-12-12 · v0.18.0 · D-073 (found and worked around the "Saving…" hang, D-072) |
 | P3.2b | Upgrade to Next.js 16 (Next 15 security support ends 31 Jan 2027) | Ops | ☑ v0.19.0 |
 | P3.3 | CI on every PR + Dependabot + `npm audit` gate | Ops | ☑ v0.19.1 (local CI) |
-| P3.4 | Staging environment (Neon branch + Vercel preview with test keys) | Ops | ☐ |
+| P3.4 | Staging environment (Neon branch + Vercel preview with test keys) | Ops | ☑ v0.20.0 |
 | P3.5 | Uptime checks + health endpoint | Ops | ☐ |
 | P4.1 | Catalog caching (stop `force-dynamic` on hot pages) | Scale | ☐ |
 | P4.2 | DB connection pooling + query/index review under load | Scale | ☐ |
@@ -361,6 +361,13 @@ The key secret never reaches the browser; only the key id does.
 ### P3.4 Staging
 - A Vercel preview environment wired to a Neon **branch** database, with Razorpay test keys, `OTP_DEV_MODE=true` (allowed there only),
   and a `staging` branch or PR previews. Prod-only env vars are scoped to Production in Vercel.
+- **Done 2026-12-12 (v0.20.0, D-076), changed with the owner:** today's QA project *is* staging (main → staging); the live
+  store will be a separate Vercel + Neon project deploying the `production` branch, moved only by `npm run promote`
+  (on main + local-ci green + staging deployed + fast-forward; same rule in the pre-push hook). `APP_ENV` marks each copy
+  (banner + noindex off production; live Razorpay keys and LAUNCHED refused off production). Previews use a Neon branch
+  `preview` copied from staging (`npm run preview-db`). **For the live project (week of 2026-12-14):** new Vercel project
+  on the same repo with Production Branch = `production`, own Neon project, `APP_ENV=production`, own AUTH_SECRET/CRON_SECRET/
+  Blob store, Razorpay webhook to the live URL; live keys only at P5.5.
 
 ### P3.5 Uptime + health
 - `/api/health` checks the DB with `SELECT 1`. An external uptime monitor (e.g. Better Stack) checks it plus the home and product pages.

@@ -16,6 +16,20 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    version: "0.20.0",
+    date: "2026-12-12",
+    title: "A test copy of the shop, kept apart from the real one",
+    summary: "thebagstudio-mvp.vercel.app is now officially the staging copy: changes land there first and are checked before they go to the real store, which will run separately with its own database.",
+    added: [
+      "A thin amber bar on every page of the staging and preview copies (\"Staging: test payments only, orders aren't real\"), so nobody mistakes them for the real store. The real store won't show it",
+      "Changes can be tried on their own preview copy, with its own copy of the data, before they reach staging",
+    ],
+    changed: [
+      "Search engines are asked not to list the staging and preview copies; only the real store will appear in search results",
+      "Staging and previews refuse to start with live Razorpay keys, so real money can only ever be taken by the real store",
+    ],
+  },
+  {
     version: "0.19.1",
     date: "2026-12-12",
     title: "Every update is checked in full before it goes live",

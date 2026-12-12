@@ -10,6 +10,8 @@
  * Pure (takes the env as an argument) so it's unit-tested. No "server-only": instrumentation imports it.
  */
 
+import { APP_ENVS, appEnv } from "./app-env";
+
 type Env = Record<string, string | undefined>;
 export type EnvReport = { errors: string[]; launch: string[] };
 
@@ -33,9 +35,16 @@ export function checkEnv(env: Env = process.env): EnvReport {
   if (smsProvider === "twilio" && !(set(env.TWILIO_ACCOUNT_SID) && set(env.TWILIO_AUTH_TOKEN) && set(env.TWILIO_FROM))) errors.push("SMS_PROVIDER=twilio needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM.");
   if (smsProvider === "msg91" && !((set(env.MSG91_API_KEY) || set(env.MSG91_AUTH_KEY)) && set(env.MSG91_TEMPLATE_ID))) errors.push("SMS_PROVIDER=msg91 needs MSG91_API_KEY and MSG91_TEMPLATE_ID.");
 
+  // Which copy this is (D-076): live money and the launch switch belong to production only.
+  const where = appEnv(env);
+  if (set(env.APP_ENV) && !(APP_ENVS as readonly string[]).includes(env.APP_ENV!.trim().toLowerCase())) errors.push(`APP_ENV "${env.APP_ENV}" isn't known (use production, staging or preview).`);
+  if (where !== "production" && set(env.RAZORPAY_KEY_ID) && env.RAZORPAY_KEY_ID!.startsWith("rzp_live_")) errors.push(`Live Razorpay keys on ${where}: real money would be taken outside the live store. Use rzp_test_ keys here (live keys only with APP_ENV=production).`);
+  if (where !== "production" && env.LAUNCHED === "true") errors.push(`LAUNCHED=true on ${where}: only the live store (APP_ENV=production) is launched.`);
+
   if (set(env.TURNSTILE_SITE_KEY) !== set(env.TURNSTILE_SECRET_KEY)) errors.push("Set both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY, or neither.");
 
   // ── Real customers: no demo shortcuts, real money, real texts ──
+  if (where !== "production") launch.push(`This copy isn't marked as the live store (APP_ENV is ${set(env.APP_ENV) ? `"${env.APP_ENV}"` : "not set"}; the live store needs APP_ENV=production).`);
   if (env.OTP_DEV_MODE === "true") launch.push("Login codes are shown on screen (OTP_DEV_MODE=true): anyone can log in as any number.");
   if (set(env.ADMIN_DEMO_PIN)) launch.push("Admins can log in with a fixed PIN (ADMIN_DEMO_PIN is set).");
   if (!["twilio", "msg91"].includes(smsProvider)) launch.push("Login codes aren't texted (SMS_PROVIDER isn't msg91 or twilio): set up MSG91.");
