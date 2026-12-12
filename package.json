@@ -20,6 +20,10 @@
     "test": "vitest run",
     "test:db": "node scripts/test-db.mjs",
     "test:e2e": "node scripts/test-e2e.mjs",
+    "test:journeys": "node scripts/test-e2e.mjs --config playwright.journeys.config.ts",
+    "journeys:map": "tsx scripts/journey-map.ts",
+    "journeys:issues": "tsx scripts/issues.ts journeys",
+    "issue": "tsx scripts/issues.ts file",
     "ci": "node scripts/ci.mjs",
     "promote": "node scripts/promote.mjs",
     "preview-db": "node --env-file-if-exists=.env scripts/preview-db.mjs"

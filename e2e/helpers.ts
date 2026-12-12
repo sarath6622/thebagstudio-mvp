@@ -13,6 +13,11 @@ export const visible = <T extends { filter(o: { visible: boolean }): T; first():
  */
 export async function login(page: Page, phone: string, opts: { next?: string; name?: string } = {}) {
   await page.goto(`/login${opts.next ? `?next=${encodeURIComponent(opts.next)}` : ""}`);
+  await finishLogin(page, phone, opts);
+}
+
+/** The rest of `login`, on a login page the test already reached (e.g. by tapping Checkout). */
+export async function finishLogin(page: Page, phone: string, opts: { name?: string } = {}) {
   await page.getByLabel("Mobile number").fill(phone);
   await page.getByRole("button", { name: "Get OTP" }).click();
   const otp = page.getByLabel("One-time password");
